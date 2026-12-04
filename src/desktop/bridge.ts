@@ -1,7 +1,6 @@
 import type { AugmentTierSnapshot } from '../game/metatft-augments';
 import type { ReaderStatus } from '../recognition/status';
 import type { SelectedComp } from '../game/selected-comp';
-import type {AdvisorPreferences} from '../game/advisor-preferences';
 import type {BattleForecast} from '../game/battle-forecast';
 export interface DesktopBridge {
   storage: {
@@ -21,11 +20,7 @@ export interface DesktopBridge {
   overlay(action: 'show' | 'hide' | 'lock' | 'unlock' | 'collapse' | 'expand' | 'snapshot'): Promise<{ visible: boolean; locked: boolean; collapsed: boolean }>;
   onOverlay(handler: (state: { visible: boolean; locked: boolean; collapsed: boolean }) => void): () => void;
   selectedComp(): Promise<SelectedComp | null>;
-  selectComp(key: string | null,directionId?:string): Promise<SelectedComp | null>;
-  selectTransition(id:string|null):Promise<SelectedComp|null>;
-  advisorPreferences():Promise<AdvisorPreferences>;
-  configureAdvisor(value:AdvisorPreferences):Promise<AdvisorPreferences>;
-  onAdvisorPreferences(handler:(value:AdvisorPreferences)=>void):()=>void;
+  selectComp(key: string | null): Promise<SelectedComp | null>;
   onSelectedComp(handler: (comp: SelectedComp | null) => void): () => void;
   reportReady(report: { set: number; comps: number; champions: number; augments: number; source: string }): void;
 }

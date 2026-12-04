@@ -1,5 +1,5 @@
-import {buildSnapshot} from '../game/roster';
-import type {ReaderStatus} from '../recognition/status';
+import {buildSnapshot} from '../../src/game/roster';
+import type {ReaderStatus} from '../../src/recognition/status';
 export type AdvisorScenario='ap'|'ad'|'contested'|'partial';
 /** Explicit synthetic assets for preview/regression; never used by the desktop reader. */
 export function advisorDemo(scenario:AdvisorScenario):ReaderStatus {

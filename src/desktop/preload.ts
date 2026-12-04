@@ -16,15 +16,7 @@ const bridge: DesktopBridge = {
   battleSnapshot:()=>ipcRenderer.invoke('desktop:battle:snapshot'),
   onBattle(handler){const listener=(_event:Electron.IpcRendererEvent,value:Parameters<typeof handler>[0])=>handler(value);ipcRenderer.on('desktop:battle:update',listener);return ()=>ipcRenderer.removeListener('desktop:battle:update',listener);},
   selectedComp: () => ipcRenderer.invoke('desktop:comp:get'),
-  selectComp: (key,directionId) => ipcRenderer.invoke('desktop:comp:select',key,directionId),
-  selectTransition:id=>ipcRenderer.invoke('desktop:comp:transition',id),
-  advisorPreferences:()=>ipcRenderer.invoke('desktop:advisor:get'),
-  configureAdvisor:value=>ipcRenderer.invoke('desktop:advisor:configure',value),
-  onAdvisorPreferences(handler){
-    const listener=(_event:Electron.IpcRendererEvent,value:Parameters<typeof handler>[0])=>handler(value);
-    ipcRenderer.on('desktop:advisor:preferences',listener);
-    return ()=>ipcRenderer.removeListener('desktop:advisor:preferences',listener);
-  },
+  selectComp: (key) => ipcRenderer.invoke('desktop:comp:select',key),
   onSelectedComp(handler) {
     const listener=(_event:Electron.IpcRendererEvent,comp:Parameters<typeof handler>[0])=>handler(comp);
     ipcRenderer.on('desktop:comp:update',listener);

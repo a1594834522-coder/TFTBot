@@ -13,7 +13,6 @@ const status=computed<ReaderStatus>(()=>{
   const players=roster.map((p,i)=>({summoner:p.summoner,tag_line:'',coverage:mode.value==='partial'&&i===7?'partial' as const:'full' as const,champions:shopCatalog.filter((_,j)=>j%8===i).map((h,j)=>({name:h.character_id,num:(j*3+i)%8,level:1}))}));
   return {phase:'receiving',message:'设计预览示例数据',transport:'original-native',testMode:true,frames:1,lastFrameAt:Date.now(),cards:{shop:[],augments:[],pickedAugment:null,shopReady:true,augmentsReady:false,level:7},tracker:{revision:1,snapshot:buildSnapshot(roster,players)}};
 });
-function transition(id:string|null){comp.value=resolveSelectedComp(key,id);}
 function action(a:string){if(a==='collapse'||a==='expand')state.value.collapsed=a==='collapse';if(a==='lock'||a==='unlock')state.value.locked=a==='lock';if(a==='hide')state.value.visible=false;}
 function change(next:string){mode.value=next;comp.value=next==='empty'?null:resolveSelectedComp(key);state.value={visible:true,locked:false,collapsed:false};}
 </script>
@@ -23,7 +22,7 @@ function change(next:string){mode.value=next;comp.value=next==='empty'?null:reso
     <div class="preview-stage">
       <div class="stage-grid" aria-hidden="true"/>
       <div class="preview-caption"><span>更少干扰，更快决策</span><h1>只留下你要的牌。</h1></div>
-      <div class="hud-preview-wrap" :class="{collapsed:state.collapsed}" v-if="state.visible"><CompanionOverlay :comp="comp" :status="status" :state="state" @action="action" @transition="transition"/></div>
+      <div class="hud-preview-wrap" :class="{collapsed:state.collapsed}" v-if="state.visible"><CompanionOverlay :comp="comp" :status="status" :state="state" @action="action"/></div>
       <button v-else class="restore-preview" @click="state.visible=true">显示浮窗</button>
       <nav class="preview-modes" aria-label="预览状态"><button v-for="m in [{id:'live',name:'完整数据'},{id:'partial',name:'明细未齐'},{id:'empty',name:'未选阵容'}]" :key="m.id" :class="{chosen:mode===m.id}" @click="change(m.id)">{{ m.name }}</button></nav>
       <p class="preview-hint">切换过渡 · 悬停查看金币 · 点击固定详情</p>

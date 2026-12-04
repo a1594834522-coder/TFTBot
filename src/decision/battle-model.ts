@@ -11,7 +11,6 @@ export interface BattlePrediction {winRate:number;strength:number[];modelVersion
 export async function loadBattleModel(directory:string,cacheOptions:BattleCacheOptions={}){
   battleCacheLimits(cacheOptions);
   const manifest=JSON.parse(await fs.readFile(path.join(directory,'manifest.json'),'utf8'));
-  if(manifest.set!==18)throw new Error('Battle model season mismatch');
   const files:Record<string,Buffer>={};
   for(const name of ['lookups.json','model.json','group1-shard1of1.bin']){
     const value=await fs.readFile(path.join(directory,name)),hash=createHash('sha256').update(value).digest('hex');
@@ -68,4 +67,13 @@ export async function loadBattleModel(directory:string,cacheOptions:BattleCacheO
     return cached.predictBatch(pairs).map(result=>{if(!Number.isFinite(result.winRate)||result.winRate<0||result.winRate>1)throw new Error('Non-finite cached model prediction');const transform=lookup.board_strength_parameters;return {winRate:result.winRate,strength:result.rawStrength.map(v=>transform?v*transform.m+transform.c:v),modelVersion:version};});
   }
   return {lookup,version,predictBatch,predictCachedBatch,cacheMetrics:cached.metrics,predict:(player:BattleBoard,opponent:BattleBoard)=>predictBatch([{player,opponent}])[0],dispose:cached.dispose,tensorCount:()=>tf.memory().numTensors};
+}
+
+const formPools=new Set(Object.values(unitPolicy.forms).map(f=>f.poolId));
+/** Model coverage caveats that do not prevent a forecast. */
+export function modelBoardGaps(board:BattleBoard,lookup:BattleLookups):string[]{
+  const gaps=encodeBattleBoard(board,lookup,'player').excludedUnits.length?['部分召唤单位未单独建模']:[];
+  if(board.augments.includes('DA_Dummify'))gaps.push('假人历史属性未单独建模');
+  if(board.units.some(u=>formPools.has(u.id)))gaps.push('部分英雄形态未确认');
+  return gaps;
 }

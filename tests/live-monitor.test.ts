@@ -3,7 +3,7 @@ import fs from 'node:fs/promises';
 import path from 'node:path';
 import os from 'node:os';
 import {createLiveMonitor} from '../src/desktop/live-monitor';
-import {advisorDemo} from '../src/desktop/advisor-demo';
+import {advisorDemo} from './helpers/advisor-demo';
 import {decisionFingerprint} from '../src/desktop/trace-fingerprint';
 describe('local replay evidence',()=>{
   it('retries a meaningful decision snapshot after a full writer queue drains instead of deduplicating an unwritten state forever',async()=>{

@@ -10,7 +10,7 @@
     "build:desktop": "node scripts/build-desktop.mjs",
     "test:desktop": "node scripts/smoke-desktop.mjs",
     "test:recognition:native": "node scripts/test-native-recognition.mjs",
-    "test:direction:worker": "node scripts/test-direction-worker.mjs",
+    "test:combat:worker": "node scripts/test-combat-worker.mjs",
     "pack:desktop": "npm run build:desktop && node scripts/pack-desktop.mjs",
     "dev": "vite",
     "build": "npm run build:core && npm run build:ui && npm run build:boot",

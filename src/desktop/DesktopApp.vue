@@ -30,8 +30,7 @@ const error = ref('');
 const readerStatus = shallowRef<ReaderStatus | null>(null);
 const selectedComp = shallowRef<SelectedComp|null>(null);
 let offComp:(()=>void)|undefined;
-async function pickComp(key:string|null,directionId?:string){try{selectedComp.value=await window.tftDesktop.selectComp(key,directionId);}catch(e){error.value=(e as Error).message;}}
-async function pickTransition(id:string|null){try{selectedComp.value=await window.tftDesktop.selectTransition(id);}catch(e){error.value=(e as Error).message;}}
+async function pickComp(key:string|null){try{selectedComp.value=await window.tftDesktop.selectComp(key);}catch(e){error.value=(e as Error).message;}}
 let offReader: (() => void) | undefined;
 async function startReader() { try { acceptReader(await window.tftDesktop.readerStart()); } catch (e) { error.value = (e as Error).message; } }
 function acceptReader(status: ReaderStatus) { readerStatus.value = status; session.value?.applyLiveStatus(status); const state = session.value?.controller.state(); if (state?.lastEvent !== '录像回放') recordStatus.value = state?.ready ? (status.testMode ? '协议测试对局 · 非真实读数' : '原生实时对局 · 记牌器已接入') : '尚未收到有效玩家快照'; }

@@ -3,14 +3,11 @@ import { computed, ref, watch } from 'vue';
 import type { SelectedComp } from '../game/selected-comp';
 import type { ReaderStatus } from '../recognition/status';
 import { overlayModel } from '../game/overlay-model';
-import type {EarlyHoldAdvice} from '../game/comp-advisor';
 import type {BattleForecast} from '../game/battle-forecast';
-const props=defineProps<{comp:SelectedComp|null;status:ReaderStatus|null;state:{collapsed:boolean;locked:boolean;visible:boolean};holds?:EarlyHoldAdvice;focused?:string|null;battle?:BattleForecast|null}>();
-const emit=defineEmits<{action:[action:'collapse'|'expand'|'lock'|'unlock'|'hide'];transition:[id:string|null];focus:[id:string|null]}>();
+const props=defineProps<{comp:SelectedComp|null;status:ReaderStatus|null;state:{collapsed:boolean;locked:boolean;visible:boolean};battle?:BattleForecast|null}>();
+const emit=defineEmits<{action:[action:'collapse'|'expand'|'lock'|'unlock'|'hide']}>();
 const model=computed(()=>overlayModel(props.status));
-const route=computed(()=>props.comp?.transitions?.find(t=>t.id===props.comp?.transitionId));
-const flexible=computed(()=>!props.comp&&props.holds?.ready);
-const rows=computed(()=>[{key:'core',units:props.comp?.units??props.holds?.cards.map(c=>c.id)??[]},{key:'early',units:route.value?.units??[]}]);
+const units=computed(()=>props.comp?.units??[]);
 const hover=ref<string|null>(null),pinned=ref<string|null>(null),anchor=ref(14);
 const active=computed(()=>pinned.value??hover.value);
 const card=computed(()=>active.value?model.value.card(active.value):null);
@@ -18,12 +15,12 @@ const info=computed(()=>!model.value.fresh?'等待实时对局':!model.value.com
 const gold=(value:number|null)=>value===null?'—':value>=1e8?'>1亿':value>=10000?`${Number((value/10000).toFixed(1))}万`:value>=1000?`${Number((value/1000).toFixed(1))}千`:`${Number(value.toFixed(1))}`;
 const goldRange=(low:number|null,high:number|null)=>low===null||high===null?'—':gold(low)===gold(high)?gold(low):gold(low)+'–'+gold(high);
 function reveal(id:string,event:Event){hover.value=id;const el=event.currentTarget as HTMLElement;anchor.value=Math.min(352,Math.max(12,el.offsetLeft-45));}
-watch([()=>props.comp?.key,()=>props.comp?.transitionId,()=>props.state.collapsed],()=>{pinned.value=null;hover.value=null;});
+watch([()=>props.comp?.key,()=>props.state.collapsed],()=>{pinned.value=null;hover.value=null;});
 </script>
 <template>
   <section class="companion" data-game-overlay :data-ready="model.complete" :data-collapsed="state.collapsed" :data-locked="state.locked" @keydown.esc="pinned=null;hover=null">
     <header class="hud-header">
-      <span class="hud-mark" aria-hidden="true">◈</span><strong>{{ comp?.name??(flexible?'灵活留牌':'记牌器') }}</strong>
+      <span class="hud-mark" aria-hidden="true">◈</span><strong>{{ comp?.name??'记牌器' }}</strong>
       <i class="hud-status" :class="{live:model.complete}" :title="info" :aria-label="info"/>
       <div class="hud-actions">
         <button :aria-label="state.collapsed?'展开':'收起'" :title="state.collapsed?'展开':'收起'" @click="emit('action',state.collapsed?'expand':'collapse')"><svg viewBox="0 0 16 16"><path :d="state.collapsed?'m4 6 4 4 4-4':'m4 10 4-4 4 4'"/></svg></button>
@@ -31,24 +28,16 @@ watch([()=>props.comp?.key,()=>props.comp?.transitionId,()=>props.state.collapse
         <button aria-label="隐藏浮窗" title="隐藏 · F8" @click="emit('action','hide')"><svg viewBox="0 0 16 16"><path d="m5 5 6 6m0-6-6 6"/></svg></button>
       </div>
     </header>
-    <main v-if="!state.collapsed && (comp||flexible)" class="hud-content">
-      <template v-for="row in rows" :key="row.key">
-        <nav v-if="row.key==='early' && comp?.transitions?.length" class="hud-routes" aria-label="过渡阵容">
-          <span>过渡</span><button v-for="(t,i) in comp.transitions" :key="t.id" :class="{selected:comp.transitionId===t.id}" :aria-pressed="comp.transitionId===t.id" :title="t.name+(t.heldCount===undefined?'':' · 已持 '+t.heldCount+'/'+t.units.length)" :data-transition="t.id" @click="emit('transition',t.id)"><small>0{{ i+1 }}</small>{{ t.name }}</button>
-          <button class="route-off" :class="{selected:!route}" title="仅高亮成型阵容" aria-label="不选择过渡阵容" @click="emit('transition',null)">−</button>
-        </nav>
-        <nav v-if="row.key==='early' && flexible" class="hud-routes" aria-label="前期过渡"><span>过渡</span><button v-for="(b,i) in holds?.boards" :key="b.id" :class="{selected:focused===b.id}" :aria-pressed="focused===b.id" :title="b.units.map(id=>model.card(id).name).join(' / ')" :data-early-choice="b.id" @click="emit('focus',focused===b.id?null:b.id)"><small>0{{ i+1 }}</small>{{ b.units.length }}人口 · 已齐 {{ b.held.length }}</button></nav>
-        <div v-if="row.units.length" class="hud-units" :class="row.key" :data-overlay-row="row.key">
-          <button v-for="id in row.units" :key="id" class="hud-unit" :class="['cost-'+model.card(id).cost,{inspected:active===id}]" :data-overlay-unit="id" :aria-label="model.card(id).name+'，剩余'+(model.card(id).remaining??'未知')+'张'" :aria-expanded="active===id" @mouseenter="reveal(id,$event)" @mouseleave="hover=null" @focus="reveal(id,$event)" @blur="hover=null" @click="reveal(id,$event);pinned=pinned===id?null:id">
-            <span class="hud-portrait"><img v-if="model.card(id).image" :src="model.card(id).image" :alt="model.card(id).name" draggable="false"/><span v-else>{{ model.card(id).name.slice(0,1) }}</span></span><i v-if="flexible&&holds?.cards.find(c=>c.id===id)?.quantity" class="hud-available">+</i><b>{{ model.card(id).remaining??'—' }}</b>
-          </button>
-        </div>
-      </template>
+    <main v-if="!state.collapsed && comp" class="hud-content">
+      <div v-if="units.length" class="hud-units core" data-overlay-row="core">
+        <button v-for="id in units" :key="id" class="hud-unit" :class="['cost-'+model.card(id).cost,{inspected:active===id}]" :data-overlay-unit="id" :aria-label="model.card(id).name+'，剩余'+(model.card(id).remaining??'未知')+'张'" :aria-expanded="active===id" @mouseenter="reveal(id,$event)" @mouseleave="hover=null" @focus="reveal(id,$event)" @blur="hover=null" @click="reveal(id,$event);pinned=pinned===id?null:id">
+          <span class="hud-portrait"><img v-if="model.card(id).image" :src="model.card(id).image" :alt="model.card(id).name" draggable="false"/><span v-else>{{ model.card(id).name.slice(0,1) }}</span></span><b>{{ model.card(id).remaining??'—' }}</b>
+        </button>
+      </div>
     </main>
     <div v-else-if="!state.collapsed" class="hud-empty">在主界面选择阵容</div>
     <aside v-if="card && !state.collapsed" class="hud-popover" :style="{left:anchor+'px'}" role="status" data-overlay-budget>
       <div class="popover-top"><strong>{{ card.name }}</strong><span>{{ card.cost }}费</span><button v-if="pinned" aria-label="关闭英雄详情" @click="pinned=null;hover=null">×</button></div>
-      <small v-if="flexible" class="hold-reason">{{ holds?.cards.find(c=>c.id===card?.id)?.reason }}</small>
       <template v-if="card.availability"><div class="gold-line" data-current-shop-copy><span>商店已有 {{ card.availability.count }} 张</span><b class="available-label">无需刷新</b></div><div class="popover-note"><span>标价 {{ card.availability.price }} 金 / 张</span><span>{{ card.availability.hidden?'商店暂隐藏':card.availability.affordableCount===null?'金币待同步':card.availability.affordableCount?'可买 '+card.availability.affordableCount+' 张':'还差 '+card.availability.missingGold+' 金' }}</span></div></template>
       <template v-else-if="card.result"><div class="gold-line"><span>下一张 · 平均刷新</span><b>{{ goldRange(card.result.meanGold,card.fourSlotResult?.meanGold??null) }}<small v-if="card.result.meanGold!==null"> 金</small></b></div><div class="popover-note">90% {{ goldRange(card.result.gold90,card.fourSlotResult?.gold90??null) }}{{ card.result.gold90===null?'':' 金' }}<span>购买另 {{ card.cost }} 金</span></div><small class="model-note" title="分别按每次五格和四格英雄计算；仙灵刷新阶段未确认，这是模型参数范围，不是置信区间。">{{ card.result.meanGold===null?card.result.reason:info+' · 非保底' }}</small></template>
       <span v-else class="waiting-detail">{{ info }}</span>

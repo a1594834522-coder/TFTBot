@@ -4,12 +4,6 @@ import type {ChampionPlacement} from '../core/events';
 import {normalizeShopHero} from './shop-mechanics';
 import {isGeneratedUnit} from './shop-mechanics';
 import {combatHeroId} from './combat-unit-identity';
-import type {ShoppingTactics} from '../decision/shopping-tactics';
-import type {StrategicAdvice} from '../decision/strategic-advisor';
-import type {DirectionAdvice} from '../decision/direction-advisor';
-import type {SearchLandings} from '../decision/search-landings';
-import type {EquipmentHandoffs} from '../decision/equipment-handoffs';
-import type {CurrentPursuit} from '../decision/current-pursuit';
 
 export interface OpponentPrior {round:string;source:'native'|'manual'|'vision';weights:Record<string,number>}
 export interface BattleTarget {id:string;name:string;weight:number;board:BattleBoard|null;gaps:string[]}
@@ -19,12 +13,6 @@ export interface BattleForecast {
   weightSource:'uniform'|'native'|'manual'|'vision';winRate:number|null;lower:number;upper:number;coverage:number;
   approximate:boolean;gaps:string[];modelVersion?:string;
   opponents:Array<{id:string;name:string;weight:number;winRate:number|null;gaps:string[]}>;
-  tactics?:ShoppingTactics;
-  strategy?:StrategicAdvice;
-  direction?:DirectionAdvice;
-  landings?:SearchLandings;
-  handoffs?:EquipmentHandoffs;
-  pursuit?:CurrentPursuit;
 }
 export const emptyBattleForecast=(message='等待场上棋盘'):BattleForecast=>({phase:'waiting',message,at:Date.now(),round:null,weightSource:'uniform',winRate:null,lower:0,upper:1,coverage:0,approximate:true,gaps:[],opponents:[]});
 

@@ -11,7 +11,7 @@ import fixture from './tests/fixtures/native-scoreboard-s18.json';
 export function work(){const r=createOriginalRecognition();const send=(key,value)=>r.accept(JSON.stringify({type:'info',category:'game_info',key,value:JSON.stringify(value)}));
 send('tft_roster',fixture.roster);send('tft_board',fixture.board);send('tft_bench',fixture.bench);send('tft_round','4-1');r.acceptScoreboard(fixture.frame);
 const s={phase:'receiving',lastFrameAt:Date.now(),cards:r.view(),tracker:r.tracker()},request=battleRequest(s);request.weightSource='vision';request.targets.forEach((t,i)=>t.weight=i===0?1:0);
-return {type:'evaluate',id:1,request,shopping:{ready:false,reason:'smoke'},strategy:{ready:false,reason:'smoke'},direction:{},searchBudget:null};}
+return {type:'evaluate',id:1,request};}
 `},outfile:path.join(out,'fixture.cjs'),platform:'node',format:'cjs',bundle:true});
 await fs.writeFile(path.join(out,'run.cjs'),`
 const {app,utilityProcess}=require('electron'),assert=require('node:assert/strict'),{work}=require('./fixture.cjs');

@@ -1,0 +1,105 @@
+# CLAUDE.md
+
+This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
+
+## 项目概况
+
+TFTBot 是 TypeScript + Vue 3 写的 Windows 云顶之弈（TFT）桌面助手，Electron 独立运行。主数据源是 MetaTFT，只支持最新赛季（当前 S18），所有显示名称用中文。仓库里有两代代码：
+
+- **当前产品：独立桌面版**，代码在 `src/desktop/`、`src/recognition/`、`src/decision/`、`src/game/`，用 `npm start` / `npm run build:desktop` 构建。
+- **旧版：宿主扩展版**，代码在 `src/core/`、`src/app/`、`src/boot/`、`src/windows/`、`src/ui/`，用 `npm run build`（core/ui/boot 三个 chunk）和 `demo*` 构建。README 里的“架构 / 命令接口 / 二次开发”和 `docs/IPC-COMMANDS.md`、`docs/BUILD-VARIANTS.md` 讲的都是这一代。`src/game/` 和 `src/core/` 的一部分（`events.ts`、`metatft.ts`）两代共用。
+
+## 常用命令
+
+```bash
+npm ci                    # 安装依赖（用 lock 文件）
+npm test                  # vitest 全部测试（tests/**/*.test.ts）
+npx vitest run tests/cardTracker.test.ts        # 单个文件
+npx vitest run tests/cardTracker.test.ts -t "池子耗尽边界"   # 按 describe/it 名称过滤
+npm run typecheck         # vue-tsc --noEmit
+npm run build:desktop     # 先校验数据，再构建 renderer（vite）和主进程/worker（esbuild）
+npm start                 # build:desktop 后启动 electron .
+npm run test:desktop      # 真实 Electron 窗口冒烟（--smoke），需要先 build:desktop
+npm run test:direction:worker            # 独立计算进程场景，需要先 build:desktop
+node scripts/test-combat-worker.mjs      # 战斗模型 worker 冒烟，需要先 build:desktop
+npm run test:recognition:native          # 原生采集链路，需要本机 E:/amumu
+npm run pack:desktop      # 打便携包到 desktop-release/staging-*，仅 Windows x64
+npm run metatft:sync      # 更新 MetaTFT 快照，见 docs/DATA-SOURCES.md
+```
+
+`scripts/audit-*.mjs` 是离线审计脚本，用真实模型和数据跑决策模块，结果写到 `dist/<名称>-audit/`，可以用 `TFTBOT_AUDIT_*` 环境变量调参。
+
+## 桌面版架构
+
+### 进程模型（`src/desktop/main.ts`）
+
+状态由主进程持有，重计算都放在 Electron `utilityProcess` 子进程里，不阻塞 UI 和采集：
+
+- **原生采集**：`native-reader.ts` 负责 fork `native-reader-worker`（订阅原版 GEP 原生事件）和 `scoreboard-worker`（全场持牌）。事件交给 `src/recognition/original-events.ts` 的 reducer 处理，产出 `ReaderStatus`（定义在 `src/recognition/status.ts`）。
+- **计算进程**：`battle-service.ts` 负责 fork `battle-worker`。调度方式是“只算最新状态”：旧请求的结果按 id 和 key 丢弃，进程崩溃时退避重启。worker 里加载 `data/metatft-model`（tfjs）以及 `src/decision/*` 的各种模型。
+- **对手视觉试点**：`opponent-vision-pilot.ts`，只在 `--dev-monitor` 模式下且设置了 `TFTBOT_VISION_CALIBRATION` 时启用。
+- 主进程每 1 秒、以及每次采集更新时重新计算，并把结果推给三个窗口。
+
+### 窗口和渲染
+
+所有窗口共用一个 Vue renderer bundle（`src/desktop/index.html` → `renderer.ts`），靠 URL hash 决定挂载哪个组件：
+
+| 窗口 | URL | 组件 |
+| --- | --- | --- |
+| 主窗口 | `tftbot://app/index.html` | `DesktopApp.vue` |
+| 局内浮窗（F8 显隐，Ctrl+Shift+F8 鼠标穿透） | `#overlay` | `OverlayApp.vue` |
+| 贴合游戏窗口的透明层（海克斯评级、商店高亮） | `#augment-overlay` | `AugmentOverlayApp.vue` |
+
+还有几个 `#*-design` hash，是设计预览页。页面通过自定义协议 `tftbot://app/` 加载，权限请求一律拒绝。
+
+### IPC 契约
+
+渲染进程只能通过 `window.tftDesktop` 调主进程。新增或修改一个 IPC 通道，要同时改三处：
+
+1. `src/desktop/bridge.ts`：接口类型
+2. `src/desktop/preload.ts`：`ipcRenderer.invoke/on` 实现
+3. `src/desktop/main.ts`：`ipcMain.handle('desktop:*')`
+
+每个 handler 开头必须调用 `trusted(event)`，并在主进程里校验参数（类型、长度、是否在数据集中）。主进程推送事件的通道有 `desktop:reader:update`、`desktop:battle:update`、`desktop:comp:update`、`desktop:advisor:preferences`、`desktop:overlay:state`。
+
+### 模块分层
+
+- `src/recognition/`：原生协议解析和状态归约（商店、海克斯、棋盘、全场持牌）。
+- `src/game/`：赛季数据访问（`tft-data.ts`、`metatft-*.ts`、`names.ts`）、选中阵容、记牌器、抽卡概率等，主进程和 renderer 都会用。
+- `src/decision/`：纯函数决策模型，例如牌池（`pool-*`、`flex-pool`）、商店战术、留牌（`current-pursuit` / `adaptive-pursuit`）、装备承接、战斗模型。只在 battle-worker 或审计脚本中运行。
+- `src/desktop/*.vue`：面板组件。旧版的无状态组件在 `src/ui/`。
+
+## 产品边界（改动前必须了解）
+
+- **智能建议已暂停。** `src/game/active-product-scope.ts` 里 `automaticAdviceEnabled=false`，这是 2026-10-21 的决定。阵容推荐、早期留牌、自动过渡、`direction-*`、`strategic-*`、`search-holds`、`SmartCompPanel.vue` 都已归档（见 `archive/decision-assist/README.md`）。源码留在原位置，是为了保持数据格式和测试不坏。**没有重新讨论之前，不要恢复任何跨阵容的自动决策。**
+- 阵容主线由玩家手选。数据更新不能替玩家切换主线、过渡或高亮。
+- 程序不执行任何游戏操作（买牌、刷新、装备、摆位）。
+- 发布说明和文档要把“工程验证”和“实战/排位收益”分开写，不能宣称能上分。
+
+## 数据（`data/`）
+
+- JSON 在构建时通过 `import` 编译进 bundle，运行时不依赖在线统计接口。改了 JSON 需要重新构建。
+- `build:desktop` 会先跑 `scripts/verify-current-data.mjs`（只允许当前赛季、名称必须是中文、阵容引用的英雄和装备必须存在）、`build-transition-library.mjs`，再跑 `verify-decision-data.mjs`。最后这个会交叉校验多个文件的赛季、聚类版本、费用和 SHA-256。只改其中一个文件通常会让构建失败，需要用对应的 `scripts/build-*.mjs` / `sync-*.mjs` 重新生成。
+- 重建装备和阵容机制资料需要设置 `METATFT_REFERENCE_DIR`，指向本地参考目录。
+- `CURRENT_SET`（`src/game/current-season.ts`）取数据里最大的赛季号。旧赛季的数据和偏好会被拒绝。
+
+## 运行环境
+
+- 原生采集依赖本机 `E:/amumu`（`resources/apps/amumu.bin` 等原版组件）。仓库不分发这些二进制。打包和原生测试只能在 Windows x64 上跑。macOS 上可以跑 vitest、typecheck 和构建。
+- 主进程启动参数：`--smoke`、`--headless`（冒烟测试）；`--dev-monitor`（开发记录版，详细日志）；`--reader`、`--background`；`--overlay`；`--native-smoke`、`--provider-smoke`；`--clear-selection`。
+- 开发记录版：`启动开发记录版.cmd` 调用 `scripts/start-development.ps1`，先构建，再关掉本项目的旧实例，然后以 `--dev-monitor` 启动。日志写到 `dist/live-monitor/dev-<时间>/`，可以用 `scripts/replay-live-trace.mjs`、`audit-live-log.mjs` 分析。详见 `docs/DEVELOPMENT-LOGGING.md`。
+- 相关环境变量：`TFTBOT_MONITOR_DIR`、`TFTBOT_SMOKE_DIR`、`TFTBOT_SMOKE_EXE`（对打包后的 exe 跑冒烟）、`TFTBOT_TEST_CHANNEL`、`TFTBOT_VISION_CALIBRATION`。
+
+## 测试
+
+- vitest 运行在 node 环境，`.vue` 默认按 SSR 编译。只有 `boot-integration.test.ts` 和 `current-season.test.ts` 走 web transform（配置在 `vite.config.ts` 的 `testTransformMode`）。新增需要客户端渲染的测试，要加到这个列表里。
+- `tests/helpers/renderer.ts` 是一个内存版 Vue 自定义渲染器，不需要 DOM 就能测组件的交互和生命周期。`tests/helpers/fakeCube.ts` 模拟旧版宿主平台。
+- 涉及子进程、Electron 窗口或原生协议的改动，单元测试覆盖不到，要再跑对应的 `scripts/test-*.mjs` 或 `test:desktop`。
+
+## 约定
+
+- 路径别名 `@/*` → `src/*`。
+- 代码风格紧凑，不少文件几乎不留空格和换行。改动时沿用所在文件的风格。桌面版代码（`desktop/`、`decision/`、`recognition/`）的注释用英文，旧版代码多用中文注释。界面文字和面向用户的错误信息一律用中文。
+- 提交信息用 Conventional Commits 前缀（`feat:` / `fix:` / `perf:` / `docs:` / `style:`），描述用英文。
+- 发版时一起改：`package.json` 和 `package-lock.json` 的版本号、新增 `docs/RELEASE-x.y.z.md`、README 顶部的版本段落，有需要时再补对应的专题文档。
+- `docs/DECISION-WORK-LOG.md` 是内部记录，已在 gitignore 中，不要提交。`dist/`、`desktop-release/` 是构建产物。

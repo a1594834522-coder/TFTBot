@@ -18,7 +18,7 @@ const snap = buildSnapshot(
     { summoner: 'Foe', tag_line: '2', health: 40, index: 1 },
   ],
   [
-    { summoner: 'Me', tag_line: '1', champions: [{ name: 'DA_18_Caitlyn', level: 3 }] },
+    { summoner: 'Me', tag_line: '1', champions: [{ name: 'DA_Ashe19', level: 3 }] },
     { summoner: 'Foe', tag_line: '2', champions: [] },
   ],
 );

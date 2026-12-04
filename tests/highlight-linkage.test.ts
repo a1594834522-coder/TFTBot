@@ -12,7 +12,7 @@ import { pushHighlightUnits } from '../src/boot/lean';
 import { createFakeCube } from './helpers/fakeCube';
 import { normalizeSettings } from '../src/core/settings';
 
-const catalog = dataset.charactersOf(18).map((c) => ({ character_id: c.character_id, display_name: c.display_name, cost: c.cost }));
+const catalog = dataset.charactersOf(19).map((c) => ({ character_id: c.character_id, display_name: c.display_name, cost: c.cost }));
 
 describe('highlight store', () => {
   it('save → load 往返，compId/at 保留，去重', async () => {
@@ -53,9 +53,9 @@ describe('highlight store', () => {
 describe('跨窗口推送（pushHighlightUnits）', () => {
   it('写 localStorage 并发给 trick 窗口', async () => {
     const f = createFakeCube({ windows: ['background', 'main', 'trick', 'tracker'] });
-    const payload = await pushHighlightUnits(f.cube, ['DA_18_Caitlyn', 'DA_18_Ahri'], 'official:1');
+    const payload = await pushHighlightUnits(f.cube, ['DA_Ashe19', 'DA_19_Ahri'], 'official:1');
     expect(payload.units).toHaveLength(2);
-    expect(f.store.get(HIGHLIGHT_KEY)).toContain('DA_18_Caitlyn');
+    expect(f.store.get(HIGHLIGHT_KEY)).toContain('DA_Ashe19');
     const msg = f.sent.find((m) => m.command === HIGHLIGHT_COMMAND);
     expect(msg).toBeTruthy();
     expect(msg!.windowId).toBe('trick');
@@ -73,7 +73,7 @@ describe('跨窗口推送（pushHighlightUnits）', () => {
 
 describe('面板选中即推送', () => {
   it('CompsPanel 选中阵容会 emit highlightUnits（含 compId）', async () => {
-    const comps = metatftComps(18);
+    const comps = metatftComps(19);
     const calls: Array<{ units: string[]; compId?: string }> = [];
     const html = await renderToString(
       createSSRApp({
@@ -95,16 +95,16 @@ describe('面板选中即推送', () => {
 describe('trick 收到高亮后棋盘标记', () => {
   const snap = buildSnapshot(
     [{ summoner: 'Me', tag_line: '1', health: 50, index: 0 }],
-    [{ summoner: 'Me', tag_line: '1', champions: [{ name: 'DA_18_Caitlyn', level: 2 }] }],
+    [{ summoner: 'Me', tag_line: '1', champions: [{ name: 'DA_Ashe19', level: 2 }] }],
   );
 
   it('highlightIds 命中时对应格子带 highlight 类', async () => {
     const ctrl = createTrickController({ core: { snapshot: () => snap, onGame: () => () => {} }, catalog, costs: [2], meName: 'Me#1' });
     ctrl.apply(snap, 'players_info');
     const html = await renderToString(
-      createSSRApp({ render: () => h(TrickPage, { controller: ctrl, set: 18, highlightIds: ['DA_18_Caitlyn'] }) }),
+      createSSRApp({ render: () => h(TrickPage, { controller: ctrl, set: 19, highlightIds: ['DA_Ashe19'] }) }),
     );
-    const btn = /<button[^>]*data-character-id="DA_18_Caitlyn"[^>]*>/.exec(html)?.[0] ?? '';
+    const btn = /<button[^>]*data-character-id="DA_Ashe19"[^>]*>/.exec(html)?.[0] ?? '';
     expect(btn).toContain('highlight');
     ctrl.dispose();
   });
@@ -113,7 +113,7 @@ describe('trick 收到高亮后棋盘标记', () => {
     const ctrl = createTrickController({ core: { snapshot: () => snap, onGame: () => () => {} }, catalog, costs: [2], meName: 'Me#1' });
     ctrl.apply(snap, 'players_info');
     const html = await renderToString(
-      createSSRApp({ render: () => h(TrickPage, { controller: ctrl, set: 18, highlightIds: ['DA_18_Ahri'], settings: normalizeSettings({ showThreeMark: false }) }) }),
+      createSSRApp({ render: () => h(TrickPage, { controller: ctrl, set: 19, highlightIds: ['DA_19_Ahri'], settings: normalizeSettings({ showThreeMark: false }) }) }),
     );
     const marked = [...html.matchAll(/<button[^>]*class="([^"]*highlight[^"]*)"/g)];
     expect(marked.length).toBe(0);

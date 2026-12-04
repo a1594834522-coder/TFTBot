@@ -13,12 +13,14 @@ import {
   type MetatftComp,
 } from '../src/game/metatft-comps';
 import { allComps, sourcesFor } from '../src/game/comps-sources';
+import { CURRENT_SET } from '../src/game/current-season';
+import type { OfficialComp } from '../src/game/comps-data';
 
 /** 线上真实形状：units/traits 是 `&` 分隔的字符串，trait 末尾拼 count */
 const liveBuckets = {
-  '7': [{ cluster: '426000', units_list: 'DA_18_A&DA_18_B&DA_18_C', traits_list: 'DA_18_Defender_3&DA_18_Rival_1', count: 2403, avg: 5.22, score: 67.4 }],
-  '8': [{ cluster: '426000', units_list: 'DA_18_A&DA_18_B&DA_18_C&DA_18_D', traits_list: 'DA_18_Defender_4', count: 120, avg: 4.1, score: 40 }],
-  '9': [{ cluster: '426000', units_list: 'DA_18_A&DA_18_B&DA_18_C&DA_18_D&DA_18_E', traits_list: 'DA_18_Defender_5', count: 3, avg: 1.0, score: 9 }],
+  '7': [{ cluster: '426000', units_list: 'DA_Ashe19&DA_Nasus19&DA_Galio19', traits_list: 'DA_Bodyguard19_3&DA_Jazz19_1', count: 2403, avg: 5.22, score: 67.4 }],
+  '8': [{ cluster: '426000', units_list: 'DA_Ashe19&DA_Nasus19&DA_Galio19&DA_Taric19', traits_list: 'DA_Bodyguard19_4', count: 120, avg: 4.1, score: 40 }],
+  '9': [{ cluster: '426000', units_list: 'DA_Ashe19&DA_Nasus19&DA_Galio19&DA_Taric19&DA_Kayn19', traits_list: 'DA_Bodyguard19_5', count: 3, avg: 1.0, score: 9 }],
 };
 
 describe('MetaTFT 线上格式（& 分隔 / trait 末尾 count）', () => {
@@ -29,21 +31,23 @@ describe('MetaTFT 线上格式（& 分隔 / trait 末尾 count）', () => {
   });
 
   it('parseUnits 解析 & 串（DA_ 前缀原样保留）', () => {
-    expect(parseUnits('DA_18_Cassiopeia&DA_Fiddlesticks18', 18).map((u) => u.character_id)).toEqual([
-      'DA_18_Cassiopeia',
-      'DA_Fiddlesticks18',
+    expect(parseUnits('DA_19_Ahri&DA_Syndra19&DA_Seraphine19_Indie', 19).map((u) => u.character_id)).toEqual([
+      'DA_19_Ahri',
+      'DA_Syndra19',
+      'DA_Seraphine19_Indie',
     ]);
   });
 
   it('parseTraits 取末尾数字作为 count', () => {
-    expect(parseTraits('DA_18_Defender_3&DA_18_Rival_1', 18)).toEqual([
-      { trait_id: 'DA_18_Defender', count: 3 },
-      { trait_id: 'DA_18_Rival', count: 1 },
+    expect(parseTraits('DA_Bodyguard19_3&DA_Jazz19_1&DA_Seraphine19_IndieTrait_1', 19)).toEqual([
+      { trait_id: 'DA_Bodyguard19', count: 3 },
+      { trait_id: 'DA_Jazz19', count: 1 },
+      { trait_id: 'DA_Seraphine19_IndieTrait', count: 1 },
     ]);
   });
 
   it('代表样本取「场次最多」，而不是人口最多的桶', () => {
-    const comp = entryToComp(426, '426000', liveBuckets, { set: 18 })!;
+    const comp = entryToComp(426, '426000', liveBuckets, { set: 19 })!;
     expect(comp.games).toBeUndefined();
     expect(comp.avgPlace).toBeUndefined();
     expect(comp.units).toHaveLength(3); // 来自 7 人桶
@@ -51,17 +55,18 @@ describe('MetaTFT 线上格式（& 分隔 / trait 末尾 count）', () => {
   });
 
   it('prettifyId 把 DA_/TFTxx_ 前缀与驼峰拆成可读名', () => {
-    expect(prettifyId('DA_18_ElderDragon')).toBe('Elder Dragon');
-    expect(prettifyId('DA_18_Ahri')).toBe('Ahri');
-    expect(prettifyId('DA_Fiddlesticks18')).toBe('Fiddlesticks');
-    expect(prettifyId('DA_18_Defender')).toBe('Defender');
+    expect(prettifyId('DA_BaronNashor19')).toBe('Baron Nashor');
+    expect(prettifyId('DA_19_Ahri')).toBe('Ahri');
+    expect(prettifyId('DA_Galio19')).toBe('Galio');
+    expect(prettifyId('DA_Bodyguard19')).toBe('Bodyguard');
+    expect(prettifyId('TFT19_Chogath')).toBe('Chogath');
   });
 
   it('assignTiers 按分位分档（样本足够时 T0..T4 都有）', () => {
     const comps: MetatftComp[] = Array.from({ length: 20 }, (_, i) => ({
       id: `metatft:1:${i}`,
       name: `c${i}`,
-      units: [{ character_id: 'DA_18_A' }],
+      units: [{ character_id: 'DA_Ashe19' }],
       source: 'metatft' as const,
       avgPlace: 3 + i * 0.1,
     }));
@@ -84,22 +89,23 @@ describe('MetaTFT 线上格式（& 分隔 / trait 末尾 count）', () => {
 });
 
 describe('快照并入运行期数据源', () => {
-  const live = compsFromOptions({ results: { options: { 426000: liveBuckets } } }, { clusterId: 426, set: 18 });
+  const live = compsFromOptions({ results: { options: { 426000: liveBuckets } } }, { clusterId: 426, set: CURRENT_SET });
 
-  it('MetaTFT 快照里有 set 18 的 60 套（仓库已 sync）', () => {
-    const list = allComps({ set: 18, source: 'metatft' });
+  it('MetaTFT 快照里有当前赛季阵容（仓库已 sync）', () => {
+    const list = allComps({ set: CURRENT_SET, source: 'metatft' });
     expect(list.length).toBeGreaterThan(0);
     expect(list.every((c) => String(c.id).startsWith('metatft:'))).toBe(true);
-    const s = sourcesFor(18).find((x) => x.id === 'metatft')!;
+    const s = sourcesFor(CURRENT_SET).find((x) => x.id === 'metatft')!;
     expect(s.ready).toBe(true);
     expect(s.count).toBe(list.length);
   });
 
-  it('合并后 set 18 = 内嵌（官方 + blitz）+ MetaTFT', () => {
-    const all = allComps({ set: 18 });
-    const mt = allComps({ set: 18, source: 'metatft' });
-    const bundled = allComps({ set: 18, source: 'official' }).length + allComps({ set: 18, source: 'blitz' }).length;
-    expect(bundled).toBeGreaterThan(0);
+  it('合并后 = 内嵌（官方 + blitz，S19 为空）+ MetaTFT', () => {
+    const all = allComps({ set: CURRENT_SET });
+    const mt = allComps({ set: CURRENT_SET, source: 'metatft' });
+    const bundled = allComps({ set: CURRENT_SET, source: 'official' }).length + allComps({ set: CURRENT_SET, source: 'blitz' }).length;
+    expect(bundled).toBe(0);
+    expect(mt.length).toBeGreaterThan(0);
     expect(all.length).toBe(bundled + mt.length);
   });
 
@@ -112,7 +118,8 @@ describe('快照并入运行期数据源', () => {
   });
 
   it('CompsPanel source=official 时过滤掉 MetaTFT', async () => {
-    const mixed = [...allComps({ set: 18 }), ...live];
+    const official: OfficialComp = { id: 101, name: '护卫 艾希', units: [{ character_id: 'DA_Ashe19' }], synergy: [] };
+    const mixed = [...allComps({ set: CURRENT_SET }), official, ...live];
     const html = await renderToString(createSSRApp({ render: () => h(CompsPanel, { comps: mixed, source: 'official', limit: 5 }) }));
     expect(html).not.toContain('data-source="metatft"');
     expect(html).toContain('data-source="official"');

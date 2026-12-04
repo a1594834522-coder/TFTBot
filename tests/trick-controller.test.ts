@@ -4,7 +4,7 @@ import type { TrickCorePort } from '../src/windows/trick/controller';
 import { buildSnapshot } from '../src/game/roster';
 import { dataset } from '../src/game/tft-data';
 
-const catalog = dataset.charactersOf(18).map((c) => ({ character_id: c.character_id, display_name: c.display_name, cost: c.cost }));
+const catalog = dataset.charactersOf(19).map((c) => ({ character_id: c.character_id, display_name: c.display_name, cost: c.cost }));
 
 function fakeCore() {
   const listeners = new Set<(e: any) => void>();
@@ -25,8 +25,8 @@ const roster = [
   { summoner: 'Dead', tag_line: '3', health: 0, index: 2 },
 ];
 const players = [
-  { summoner: 'Me', tag_line: '1', champions: [{ name: 'DA_18_Caitlyn', level: 3 }, { name: 'DA_18_Ahri', level: 2 }] },
-  { summoner: 'Foe', tag_line: '2', champions: [{ name: 'DA_18_Caitlyn', level: 2 }] },
+  { summoner: 'Me', tag_line: '1', champions: [{ name: 'DA_Ashe19', level: 3 }, { name: 'DA_19_Ahri', level: 2 }] },
+  { summoner: 'Foe', tag_line: '2', champions: [{ name: 'DA_Ashe19', level: 2 }] },
   { summoner: 'Dead', tag_line: '3', champions: [] },
 ];
 
@@ -65,14 +65,14 @@ describe('trick 控制器', () => {
     emit({ snapshot: snap });
     expect(c.state().me?.name).toBe('Foe#2');
     // 2 费现在被标了 → Tristana 应出现在记牌器
-    expect(c.state().tracker.some((r) => r.champion === 'DA_18_Caitlyn')).toBe(true);
+    expect(c.state().tracker.some((r) => r.champion === 'DA_Ashe19')).toBe(true);
     c.dispose();
   });
 
   it('三星预警：差 1 张时命中', () => {
     const near = buildSnapshot(
       [{ summoner: 'Me', tag_line: '1', health: 50, index: 0 }],
-      [{ summoner: 'Me', tag_line: '1', champions: [{ name: 'DA_18_Caitlyn', level: 3 }, { name: 'DA_18_Ahri', level: 3 }] }],
+      [{ summoner: 'Me', tag_line: '1', champions: [{ name: 'DA_Ashe19', level: 3 }, { name: 'DA_19_Ahri', level: 3 }] }],
     );
     // Tristana 9 + Garen 9；再给 Tristana 8 张的另一种情况不好构造，改为直接断言结构
     const { core } = fakeCore();
@@ -86,8 +86,8 @@ describe('trick 控制器', () => {
     const { core } = fakeCore();
     const c = createTrickController({ core, catalog });
     c.apply(snap, 'tft_roster');
-    c.select('DA_18_Caitlyn');
-    expect(c.state().selected).toBe('DA_18_Caitlyn');
+    c.select('DA_Ashe19');
+    expect(c.state().selected).toBe('DA_Ashe19');
     c.select(null);
     expect(c.state().selected).toBeNull();
     c.dispose();

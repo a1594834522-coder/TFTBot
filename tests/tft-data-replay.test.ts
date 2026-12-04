@@ -8,7 +8,7 @@ const fixture = fs.readFileSync(path.join(__dirname, 'fixtures', 'round.jsonl'),
 
 describe('游戏数据层（从 background 抽取的真实数据）', () => {
   it('支持赛季与规模', () => {
-    expect(dataset.supportSets).toEqual([18]);
+    expect(dataset.supportSets).toEqual([19]);
     expect(dataset.charactersOf(16)).toEqual([]);
     expect(dataset.characters.length).toBeGreaterThan(70);
     expect(dataset.items.length).toBeGreaterThan(150);
@@ -17,8 +17,8 @@ describe('游戏数据层（从 background 抽取的真实数据）', () => {
   });
 
   it('英雄字段完整（id/名字/费用/羁绊/技能）', () => {
-    const c = dataset.characterById('DA_18_Caitlyn');
-    expect(c?.display_name).toBe('凯特琳');
+    const c = dataset.characterById('DA_Ashe19');
+    expect(c?.display_name).toBe('艾希');
     expect(c?.cost).toBe(2);
     expect(c?.trait_ids.length).toBeGreaterThan(0);
     expect(c?.ability?.name).toBeTruthy();
@@ -26,11 +26,11 @@ describe('游戏数据层（从 background 抽取的真实数据）', () => {
   });
 
   it('按 set 查询 / 按费用过滤', () => {
-    const set16 = dataset.charactersOf(18);
-    expect(set16.length).toBe(74);
-    expect(dataset.byCost(18, 5).every((c) => c.cost === 5)).toBe(true);
-    expect(dataset.character(18, 'DA_18_Caitlyn')?.display_name).toBe('凯特琳');
-    expect(dataset.character(999, 'DA_18_Caitlyn')).toBeUndefined();
+    const set16 = dataset.charactersOf(19);
+    expect(set16.length).toBe(94);
+    expect(dataset.byCost(19, 5).every((c) => c.cost === 5)).toBe(true);
+    expect(dataset.character(19, 'DA_Ashe19')?.display_name).toBe('艾希');
+    expect(dataset.character(999, 'DA_Ashe19')).toBeUndefined();
   });
 
   it('装备合成图（builds_from / builds_into 解析成对象）', () => {
@@ -44,8 +44,8 @@ describe('游戏数据层（从 background 抽取的真实数据）', () => {
   });
 
   it('英雄羁绊解析成 trait 对象', () => {
-    const traits = dataset.traitsOf(18, 'DA_18_Caitlyn');
-    expect(traits.length).toBe(dataset.character(18, 'DA_18_Caitlyn')!.trait_ids.length);
+    const traits = dataset.traitsOf(19, 'DA_Ashe19');
+    expect(traits.length).toBe(dataset.character(19, 'DA_Ashe19')!.trait_ids.length);
     expect(traits.every((t) => t.trait_id && t.display_name)).toBe(true);
   });
 
@@ -75,14 +75,14 @@ describe('回放器（JSONL → 逐帧快照）', () => {
 
   it('回放出存活人数、全场持有量、记牌器', () => {
     const r = replayText(fixture, {
-      catalog: dataset.charactersOf(18).map((c) => ({ character_id: c.character_id, display_name: c.display_name, cost: c.cost })),
+      catalog: dataset.charactersOf(19).map((c) => ({ character_id: c.character_id, display_name: c.display_name, cost: c.cost })),
     });
     expect(r.events).toBe(7);
     // 最后一次 roster：Foe1 血量 0 → 存活 2
     expect(r.final?.alive).toBe(2);
     // 最后一次 players_info：我方 3★Tristana(9) + 2★Garen(3)，Foe1 2★Tristana(3)
-    expect(r.final?.ownedByName.DA_18_Caitlyn).toBe(9); // 已阵亡玩家的牌回池，不计入
-    expect(r.final?.ownedByName.DA_18_Ahri).toBe(3);
+    expect(r.final?.ownedByName.DA_Ashe19).toBe(9); // 已阵亡玩家的牌回池，不计入
+    expect(r.final?.ownedByName.DA_19_Ahri).toBe(3);
     expect(r.finalTracker.length).toBeGreaterThan(0);
   });
 

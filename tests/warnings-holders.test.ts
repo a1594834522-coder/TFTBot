@@ -7,11 +7,11 @@ import { createTrickController } from '../src/windows/trick/controller';
 import { buildSnapshot } from '../src/game/roster';
 import { dataset } from '../src/game/tft-data';
 
-const catalog = dataset.charactersOf(18).length
-  ? dataset.charactersOf(18).map((c) => ({ character_id: c.character_id, display_name: c.display_name, cost: c.cost }))
-  : dataset.charactersOf(18).map((c) => ({ character_id: c.character_id, display_name: c.display_name, cost: c.cost }));
+const catalog = dataset.charactersOf(19).length
+  ? dataset.charactersOf(19).map((c) => ({ character_id: c.character_id, display_name: c.display_name, cost: c.cost }))
+  : dataset.charactersOf(19).map((c) => ({ character_id: c.character_id, display_name: c.display_name, cost: c.cost }));
 
-const SET = dataset.charactersOf(18).length ? 18 : 16;
+const SET = dataset.charactersOf(19).length ? 19 : 16;
 
 describe('池子数量与设计一致（xe(cost)）', () => {
   it('1/2/3/4/5 费 = 29/22/18/10/9', () => {

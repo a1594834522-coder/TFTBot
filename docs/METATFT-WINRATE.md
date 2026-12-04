@@ -4,11 +4,11 @@
 
 ## 数据和模型
 
-官方模型 `WinRateModelImproved_BoardStrengthEA_TFTSet18`，配套 `model_lookupsEA_TFTSet18.json`。文件、URL、SHA-256 和 Last-Modified 记录在 `data/metatft-model/manifest.json`，加载时逐文件校验。
+官方模型 `WinRateModelImproved_BoardStrengthEA_TFTSet<N>`，配套 `model_lookupsEA_TFTSet<N>.json`，由 `scripts/season-sync.mjs` 下载（当前 S19，402 维特征）。文件、URL、SHA-256 和 Last-Modified 记录在 `data/metatft-model/manifest.json`，加载时逐文件校验。
 
 输入采用官方 live-board 路径：每方 14 个位置，单位、角色、星级 `/4`、费用 `/5`、装备 multi-hot 每件 `.333`、海克斯标签、去重后的羁绊及空位 `-1` 哨兵。共 146 个命名输入，使用第 5 项单场胜率输出。前两项强度输出按该 lookup 的 `m/c` 缩放。
 
-未知英雄或装备不能静默忽略。海克斯未取得时允许裸特征参考，但必须携带“海克斯未齐”标记。模型没有当前仙灵数值特征，不建模站位；不能宣传为精确战斗模拟。
+未知英雄或装备不能静默忽略。海克斯未取得时允许裸特征参考，但必须携带“海克斯未齐”标记。模型不建模站位；7 费英雄的费用特征按 MetaTFT 原实现编码为 0；不能宣传为精确战斗模拟。
 
 模型本身有小幅方向偏差。本次镜像两人示例约 51.9%，换边预测也不严格相加等于 100%。项目保留原始输出，没有偷偷改成自称校准后的概率。合成示例验证只能确认接线和基本性质，不能证明真实对局胜率校准。
 
@@ -50,7 +50,7 @@
 
 模型的召唤物处理是特征契约，不能证明其动态效果已经被精确表达。Dummify历史生命值、未确认形态等缺口会保留；不扩展为精确战斗模拟。阵容资料的聚合形态细分尚待完善。
 
-可复现对照：设置 `METATFT_REFERENCE_DIR` 指向用户提供的参考目录，运行 `node scripts/audit-model-encoder.mjs`。50种情况、355,700个数值与原始函数比较，最大误差5.96e-9；包括28种已知排除对象、9种形态、假人、魔像、纹章和海克斯。原始程序SHA-256为 `0608cb910fd2e872756daaef214c4a0a5276863bafe92a5aa7eb43c71d96c2cc`，源码不随项目分发。
+S18 时的对照记录（审计脚本绑定 S18 原程序哈希，已随换赛季删除）：50种情况、355,700个数值与原始函数比较，最大误差5.96e-9；包括28种已知排除对象、9种形态、假人、魔像、纹章和海克斯。原始程序SHA-256为 `0608cb910fd2e872756daaef214c4a0a5276863bafe92a5aa7eb43c71d96c2cc`，源码不随项目分发。
 
 原生集成验证新增 `TFTBOT_TEST_COMBAT_AUX=1` 模式，命令为 `npm run test:recognition:native -- --headless`。它使用私有测试通道、隔离用户目录，检查非商店单位的双视图、模型、换牌保留与中文显示；不连接真实游戏。
 

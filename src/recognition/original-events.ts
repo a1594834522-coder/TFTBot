@@ -4,7 +4,6 @@ import { ChampionPlacement } from '../core/events';
 import { mapScoreboard,ScoreboardCalibration,scoreboardRosterKey } from './scoreboard';
 import { dataset } from '../game/tft-data';
 import { bundledAugmentTiers } from '../game/metatft-augments';
-import {knownWisp} from '../game/metatft-wisps';
 import { chineseName } from '../game/names';
 import type { RosterEntry, PlayerInfo } from '../core/events';
 import { buildSnapshot, type RosterSnapshot } from '../game/roster';
@@ -13,7 +12,7 @@ import {combatHeroId} from '../game/combat-unit-identity';
 
 /** Contract recovered from the original GEP -> native IPC -> cube event chain. */
 export const ORIGINAL_TFT_CHANNEL = '{8732C1E2-A2FD-4FF6-8330-FB43A9ABA45C}-5426';
-export interface RecognitionCard { id: string; combatId?:string;name: string; known: boolean; rating?: string;kind?:'hero'|'wisp' }
+export interface RecognitionCard { id: string; combatId?:string;name: string; known: boolean; rating?: string }
 export interface RecognitionView {
   shop: Array<RecognitionCard | null>;
   augments: Array<RecognitionCard | null>;
@@ -83,7 +82,6 @@ export function decodeOriginalInfo(payload: Uint8Array | string): OriginalRecogn
 const augmentRatings = new Map(bundledAugmentTiers.augments.map(a => [a.id, a]));
 function hero(id: string): RecognitionCard | null {
   if (!id || id === 'Sold') return null;
-  const wisp=knownWisp(id);if(wisp)return {...wisp,known:true,kind:'wisp'};
   const combatId=combatHeroId(id);
   id = normalizeShopHero(id);
   const entry = dataset.characterById(id);

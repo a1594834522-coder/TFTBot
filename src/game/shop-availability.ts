@@ -8,7 +8,7 @@ export function shopAvailability(status:ReaderStatus|null,id:string,now=Date.now
   if(!freshReader(status,now)||!status!.cards.shopReady||status!.cards.shop.length!==5)return null;
   const canonical=normalizeShopHero(id),price=costs.get(canonical);
   if(!price)return null;
-  const count=status!.cards.shop.filter(c=>c?.known&&c.kind!=='wisp'&&normalizeShopHero(c.id)===canonical).length;
+  const count=status!.cards.shop.filter(c=>c?.known&&normalizeShopHero(c.id)===canonical).length;
   if(!count)return null;
   const gold=status!.cards.gold,walletKnown=Number.isSafeInteger(gold)&&gold!>=0;
   return {count,price,affordableCount:walletKnown?Math.min(count,Math.floor(gold!/price)):null,

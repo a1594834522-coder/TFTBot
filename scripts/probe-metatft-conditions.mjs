@@ -8,21 +8,21 @@ const patch=await get('https://api-hc.metatft.com/tft-stat-api/patch');
 const base=new URLSearchParams({queue:'1100',patch:patch.patch,b_patch:patch.b_patch_version,formatnoarray:'true',compact:'true'});
 const cases=process.argv.includes('--extended')?[
   ['extended_base',{}],
-  ['holder_item',{unit_item_unique:'DA_18_Kayle-1&DA_GuinsoosRageblade-1'}],
-  ['holder_impossible_item',{unit_item_unique:'DA_18_Kayle-1&__TFTBOT_NONEXISTENT__-1'}],
-  ['star2',{unit_tier_numitems_unique:'DA_18_Kayle-1_2_.*'}],
-  ['star3',{unit_tier_numitems_unique:'DA_18_Kayle-1_3_.*'}],
-  ['star4',{unit_tier_numitems_unique:'DA_18_Kayle-1_4_.*'}],
+  ['holder_item',{unit_item_unique:'DA_Jax19-1&DA_GuinsoosRageblade-1'}],
+  ['holder_impossible_item',{unit_item_unique:'DA_Jax19-1&__TFTBOT_NONEXISTENT__-1'}],
+  ['star2',{unit_tier_numitems_unique:'DA_Jax19-1_2_.*'}],
+  ['star3',{unit_tier_numitems_unique:'DA_Jax19-1_3_.*'}],
+  ['star4',{unit_tier_numitems_unique:'DA_Jax19-1_4_.*'}],
   ['augment',{augment:'DA_PandorasBench'}],
-  ['two_units',{unit_unique:['DA_18_Kayle-1','DA_18_Leona-1']}],
-  ['two_units_impossible',{unit_unique:['DA_18_Kayle-1','__TFTBOT_NONEXISTENT__-1']}],
+  ['two_units',{unit_unique:['DA_Jax19-1','DA_Taric19-1']}],
+  ['two_units_impossible',{unit_unique:['DA_Jax19-1','__TFTBOT_NONEXISTENT__-1']}],
 ]:[
   ['base',{}],
-  ['unit',{unit_unique:'DA_18_Kayle-1'}],
-  ['unit_item',{unit_unique:'DA_18_Kayle-1',item_unique:'DA_GuinsoosRageblade-1'}],
-  ['without_unit',{unit_unique:'!DA_18_Kayle-1'}],
+  ['unit',{unit_unique:'DA_Jax19-1'}],
+  ['unit_item',{unit_unique:'DA_Jax19-1',item_unique:'DA_GuinsoosRageblade-1'}],
+  ['without_unit',{unit_unique:'!DA_Jax19-1'}],
   ['impossible',{unit_unique:'__TFTBOT_NONEXISTENT__-1'}],
-  ['old_plural',{units:'DA_18_Kayle'}],
+  ['old_plural',{units:'DA_Jax19'}],
 ];
 const report={at:new Date().toISOString(),patch,cases:[]};
 for(const [name,filters]of cases){

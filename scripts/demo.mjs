@@ -153,13 +153,13 @@ try {
   const patched = await call('setSettings', { showThreeMark: false });
   t('setSettings broadcast', patched.showThreeMark === false && sent.some((s) => s.command === 'settingsChanged'));
 
-  const savedComp = await call('setMyTeamComps', { name: '浏览器阵容', set: 18, units: [{ character_id: 'Teemo' }] });
+  const savedComp = await call('setMyTeamComps', { name: '浏览器阵容', set: 19, units: [{ character_id: 'Teemo' }] });
   const comps = await call('getMyTeamComps', '');
   t('myTeamComps CRUD', !!savedComp.id && comps.length === 1 && sent.some((s) => s.command === 'myTeamCompsChanged'));
   await call('deleteMyTeamComps', savedComp.id);
   t('myTeamComps delete', (await call('getMyTeamComps', '')).length === 0);
 
-  await call('setPinCompsInfo', { type: 'mycomps', set: 18, details: '{"units":[]}' });
+  await call('setPinCompsInfo', { type: 'mycomps', set: 19, details: '{"units":[]}' });
   const pin = await call('getPinCompsInfo');
   t('pinComps set/get', pin.type === 'mycomps' && pin.details === '{"units":[]}');
 
@@ -167,7 +167,7 @@ try {
   t('getFeaturesList', Array.isArray(features) && features.length === 4 && features.every((f) => f.unlocked));
 
   await call('setCurrentSet', 16);
-  t('historical season rejected', (await call('getCurrentSet')) === 18 && !sent.some((s) => s.command === 'currentSetChanged'));
+  t('historical season rejected', (await call('getCurrentSet')) === 19 && !sent.some((s) => s.command === 'currentSetChanged'));
 
   // 9) 热键 / 录制 / 游戏数据（本轮新增）
   const TICK = String.fromCharCode(96); // 反引号，避免和外层模板字符串冲突
@@ -180,21 +180,21 @@ try {
   const recSet = await call('setRecordBaseSetting', { fps: 30 });
   t('recorder state/encoders/settings', obs.isRecord === false && encoders.length >= 1 && recSet.fps === 30);
 
-  const chars = await call('getCharacters', 18);
+  const chars = await call('getCharacters', 19);
   const items = await call('getItems');
   const traits = await call('getTraits');
-  t('game data from extracted JSON', chars.length === 74 && items.length > 150 && traits.length > 30, 'chars=' + chars.length + ' items=' + items.length + ' traits=' + traits.length);
+  t('game data from extracted JSON', chars.length === 94 && items.length > 150 && traits.length > 30, 'chars=' + chars.length + ' items=' + items.length + ' traits=' + traits.length);
 
   const dataset = A.dataset;
-  t('dataset lookups', dataset.characterById('DA_18_Caitlyn')?.display_name === '凯特琳' && dataset.itemBuildGraph('DA_Component_BFSword').into.length > 5);
+  t('dataset lookups', dataset.characterById('DA_Ashe19')?.display_name === '艾希' && dataset.itemBuildGraph('DA_Component_BFSword').into.length > 5);
 
   // 10) 回放器：把一段事件流重算成快照
   const jsonl = [
     { t: 0, key: 'tft_roster', value: JSON.stringify([{ summoner: 'Me', tag_line: '1', health: 100, index: 0 }, { summoner: 'Foe', tag_line: '2', health: 40, index: 1 }]) },
-    { t: 900, key: 'players_info', value: JSON.stringify([{ summoner: 'Me', tag_line: '1', champions: [{ name: 'DA_18_Caitlyn', level: 3 }] }, { summoner: 'Foe', tag_line: '2', champions: [{ name: 'DA_18_Caitlyn', level: 2 }] }]) },
+    { t: 900, key: 'players_info', value: JSON.stringify([{ summoner: 'Me', tag_line: '1', champions: [{ name: 'DA_Ashe19', level: 3 }] }, { summoner: 'Foe', tag_line: '2', champions: [{ name: 'DA_Ashe19', level: 2 }] }]) },
   ].map((e) => JSON.stringify(e)).join('\\n');
   const replay = A.replayText(jsonl, { catalog: chars.map((c) => ({ character_id: c.character_id, display_name: c.display_name, cost: c.cost })) });
-  t('replay jsonl -> snapshot', replay.events === 2 && replay.final.alive === 2 && replay.final.ownedByName['DA_18_Caitlyn'] === 12);
+  t('replay jsonl -> snapshot', replay.events === 2 && replay.final.alive === 2 && replay.final.ownedByName['DA_Ashe19'] === 12);
 
   t('unimplemented command -> undefined', (await call('rebuildGameinWindows')) === undefined);
   app.dispose();

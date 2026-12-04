@@ -1,11 +1,11 @@
 import { expect, it } from 'vitest';
 import { compsFromOptions, entryToComp } from '../src/game/metatft-comps';
-const buckets = {8:[{units_list:'DA_18_Kayle&DA_18_Leona',traits_list:'DA_18_Inferno_2',count:1062,avg:3.0085}]};
+const buckets = {8:[{units_list:'DA_Galio19&DA_Taric19',traits_list:'DA_Jazz19_2',count:1062,avg:3.0085}]};
 it('使用一次 comp_options 返回的聚类汇总，不使用具体棋盘子样本',()=>{
   const [comp] = compsFromOptions({results:{options:{426021:buckets},overall:{426021:[{count:24624,avg:4.436}]}}}, {
-    clusterId:426,set:18,clusterNames:[{Cluster:426021,name:[{name:'DA_18_Rapidfire',type:'trait'},{name:'DA_18_Kayle',type:'unit'}]}],
+    clusterId:426,set:19,clusterNames:[{Cluster:426021,name:[{name:'DA_Jazz19',type:'trait'},{name:'DA_Galio19',type:'unit'}]}],
   });
-  expect(comp).toMatchObject({name:'迅捷射手 凯尔',games:24624,avgPlace:4.436});
+  expect(comp).toMatchObject({name:'爵士乐 加里奥',games:24624,avgPlace:4.436});
   expect(comp.winRate).toBeUndefined();expect(comp.top4).toBeUndefined();
 });
 it('当前 placements 是汇总对象数组，不能当作八个名次桶',()=>{

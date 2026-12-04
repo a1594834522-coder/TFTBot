@@ -7,7 +7,7 @@ import CharacterPage from '../src/windows/characterwin/CharacterPage.vue';
 import { metatftComps } from '../src/game/comps-sources';
 import { parseDetails } from '../src/game/metatft-comps';
 
-const live = metatftComps(18);
+const live = metatftComps(19);
 const rich = live.find((c) => c.details?.positioning && c.details?.unitStats?.length);
 
 describe('站位热区（positioning → 棋盘）', () => {
@@ -15,12 +15,12 @@ describe('站位热区（positioning → 棋盘）', () => {
     const d = parseDetails({
       positioning: {
         units: {
-          DA_18_Sentry: { positions: [{ cell: 'cell_25', count: 229450 }, { cell: 'cell_26', count: 87241 }] },
+          DA_Ashe19: { positions: [{ cell: 'cell_25', count: 229450 }, { cell: 'cell_26', count: 87241 }] },
         },
       },
     } as any)!;
-    expect(d.positioning!.DA_18_Sentry[0]).toEqual({ cell: 25, count: 229450 });
-    expect(d.positioning!.DA_18_Sentry.length).toBe(2);
+    expect(d.positioning!.DA_Ashe19[0]).toEqual({ cell: 25, count: 229450 });
+    expect(d.positioning!.DA_Ashe19.length).toBe(2);
   });
 
   it('快照里的 positioning 每个单位最多 3 格、最多 6 个单位', () => {
@@ -36,7 +36,7 @@ describe('站位热区（positioning → 棋盘）', () => {
     const html = await renderToString(
       createSSRApp({
         render: () =>
-          h(TftBoard, { champions: [{ character_id: 'DA_18_Ahri', position: 5 }], heat: { 5: 1, 6: 0.4 } }),
+          h(TftBoard, { champions: [{ character_id: 'DA_19_Ahri', position: 5 }], heat: { 5: 1, 6: 0.4 } }),
       }),
     );
     expect(html).toContain('data-heat="1.00"');
@@ -53,15 +53,15 @@ describe('站位热区（positioning → 棋盘）', () => {
 });
 
 describe('characterwin 单卡表现（unit_stats）', () => {
-  it('快照里有 unit_stats 的阵容至少 40 套', () => {
-    expect(live.filter((c) => c.details?.unitStats?.length).length).toBeGreaterThan(40);
+  it('快照里多数阵容带 unit_stats', () => {
+    expect(live.filter((c) => c.details?.unitStats?.length).length).toBeGreaterThan(live.length * 2 / 3);
   });
 
   it('含该英雄时渲染星级分布与装备件数', async () => {
     const comp = live.find((c) => c.details?.unitStats?.length)!;
     const unit = comp.details!.unitStats![0].unit;
     const html = await renderToString(
-      createSSRApp({ render: () => h(CharacterPage, { characterId: unit, set: 18, supportSets: [16, 17, 18] }) }),
+      createSSRApp({ render: () => h(CharacterPage, { characterId: unit, set: 19, supportSets: [19] }) }),
     );
     expect(html).toContain('data-section="unit-stats"');
     expect(html).toMatch(/data-star="[123]"/);
@@ -70,7 +70,7 @@ describe('characterwin 单卡表现（unit_stats）', () => {
 
   it('没有该英雄数据时不渲染空壳', async () => {
     const html = await renderToString(
-      createSSRApp({ render: () => h(CharacterPage, { characterId: 'NOT_A_CHAMPION', set: 18 }) }),
+      createSSRApp({ render: () => h(CharacterPage, { characterId: 'NOT_A_CHAMPION', set: 19 }) }),
     );
     expect(html).not.toContain('data-section="unit-stats"');
   });

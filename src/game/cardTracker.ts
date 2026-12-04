@@ -10,13 +10,14 @@
  * 本实现牌池大小是硬编码在业务里/由 rankData 下发；这里做成可配置（不同赛季池子不同）。
  */
 
-export type Cost = 1 | 2 | 3 | 4 | 5;
+export type Cost = 1 | 2 | 3 | 4 | 5 | 7;
+/** 商店档位。7 费英雄占 5 费档位，按档位共享商店概率。 */
+export type ShopTier = 1 | 2 | 3 | 4 | 5;
 
 /**
- * 每个英雄的副本数（按费用）。**与本实现 xe(cost) 一致**：29/22/18/10/9
- * （1→29, 2→22, 3→18, 4→10, 5/6→9, 7→0），可按赛季覆盖
+ * 每个英雄的副本数（按档位）。**与本实现 xe(cost) 一致**：29/22/18/10/9，可按赛季覆盖
  */
-export const DEFAULT_POOL_BY_COST: Record<Cost, number> = {
+export const DEFAULT_POOL_BY_COST: Record<ShopTier, number> = {
   1: 29,
   2: 22,
   3: 18,
@@ -25,7 +26,7 @@ export const DEFAULT_POOL_BY_COST: Record<Cost, number> = {
 };
 
 export interface PoolConfig {
-  poolByCost: Record<Cost, number>;
+  poolByCost: Record<ShopTier, number>;
 }
 
 export const DEFAULT_POOL: PoolConfig = { poolByCost: DEFAULT_POOL_BY_COST };
@@ -34,11 +35,14 @@ export interface ChampionCatalogEntry {
   character_id: string;
   display_name?: string;
   cost?: number;
+  /** 商店档位；缺省按费用（最高 5） */
+  tier?: number;
 }
 
 export interface PoolRow {
   champion: string;
   cost: Cost | null;
+  tier: ShopTier | null;
   pool: number;
   /** 全场已持有副本数 */
   owned: number;
@@ -68,7 +72,7 @@ export function canStillThreeStar(owned: number, pool: number): boolean {
 }
 
 export interface AnalyzeOptions {
-  /** 只看这些费用（本实现 settings.threeMarkCosts，默认 [4,5]） */
+  /** 只看这些费用（本实现 settings.threeMarkCosts，默认 [4,5]；按费用或档位命中） */
   costs?: number[];
   pool?: PoolConfig;
   /** 名称归一化（本实现对 TFT10_Akali / Rakan+Xayah 有特判） */
@@ -126,7 +130,8 @@ export function analyzePool(
     if (seen.has(key)) continue;
     seen.add(key);
     const cost = (entry.cost ?? 0) as Cost;
-    const poolSize = pool.poolByCost[cost] ?? 0;
+    const tier = (entry.tier ?? Math.min(cost, 5)) as ShopTier;
+    const poolSize = pool.poolByCost[tier] ?? 0;
     if (!poolSize) continue;
     const own = owned.get(key) ?? 0;
     const holders = holdersByKey.get(key);
@@ -139,12 +144,13 @@ export function analyzePool(
     rows.push({
       champion: key,
       cost: (cost || null) as Cost | null,
+      tier: (tier || null) as ShopTier | null,
       pool: poolSize,
       owned: own,
       remaining,
       neededForThree: needed,
       canThreeStar: needed > 0,
-      marked: costs.includes(cost),
+      marked: costs.includes(cost) || costs.includes(tier),
       ...(holders?.length ? { holders: holders.sort((a, b) => b.copies - a.copies) } : {}),
     });
   }

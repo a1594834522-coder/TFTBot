@@ -7,7 +7,7 @@ import {encodeBattleBoard,type BattleBoard,type BattleLookups} from '../src/game
 let runtime:Awaited<ReturnType<typeof loadBattleModel>>,lookup:BattleLookups;
 beforeAll(async()=>{runtime=await loadBattleModel(path.resolve('data/metatft-model'));lookup=runtime.lookup;});
 afterAll(()=>{runtime?.dispose();expect(runtime?.tensorCount()).toBe(0);});
-const board=(star:number,items:string[]=[]):BattleBoard=>({units:[{id:'DA_18_Akali_AD',star,items},{id:'DA_18_Shen',star,items:[]}],augments:[]});
+const board=(star:number,items:string[]=[]):BattleBoard=>({units:[{id:'DA_Katarina19',star,items},{id:'DA_Nasus19',star,items:[]}],augments:[]});
 describe('MetaTFT original model and encoding',()=>{
   it('reproduces the shipped item scaling, duplicate-unit trait deduplication and empty sentinels',()=>{
     const a=board(2,['DA_InfinityEdge']);a.units.push({...a.units[0],items:[]});
@@ -16,7 +16,7 @@ describe('MetaTFT original model and encoding',()=>{
     expect(result.inputs.player_unit_0_items[lookup.item_encodings.DA_InfinityEdge]).toBe(.333);
     expect(result.inputs.player_unit_3_tier).toEqual([-1]);
     expect(result.inputs.player_unit_3_cost).toEqual([-1]);
-    for(const trait of lookup.unit_traits.DA_18_Akali_AD)expect(result.traitCounts[trait]).toBe(1+(lookup.unit_traits.DA_18_Shen.includes(trait)?1:0));
+    for(const trait of lookup.unit_traits.DA_Katarina19)expect(result.traitCounts[trait]).toBe(1+(lookup.unit_traits.DA_Nasus19.includes(trait)?1:0));
     expect(Object.keys(result.inputs)).toHaveLength(73);
   });
   it('uses real offline weights; star and gear changes affect single-fight estimates',()=>{
@@ -42,7 +42,7 @@ describe('MetaTFT original model and encoding',()=>{
     expect(()=>runtime.predict({...board(1),units:Array(15).fill(board(1).units[0])},board(2))).toThrow(/capacity/);
   });
   it('reuses original layers and matches full inference across varied boards without tensor growth',()=>{
-    const ids=['DA_18_Akali_AD','DA_18_Leona','DA_18_Shen','DA_18_Kayle','DA_18_Varus','DA_18_Rakan','DA_18_Ornn'];
+    const ids=['DA_Katarina19','DA_Taric19','DA_Nasus19','DA_Jax19','DA_Varus19','DA_Sett19','DA_Gnar19'];
     const pairs=Array.from({length:40},(_,i)=>({player:{units:ids.slice(0,i%7+1).map((id,j)=>({id,star:(i+j)%3+1,items:j===0&&i%2?['DA_InfinityEdge']:[]})),augments:[]},opponent:{units:ids.slice(i%4).map((id,j)=>({id,star:(i+j+1)%3+1,items:[]})),augments:[]}}));
     const before=runtime.tensorCount(),original=runtime.predictBatch(pairs),cached=runtime.predictCachedBatch(pairs);
     for(let i=0;i<pairs.length;i++){expect(cached[i].winRate).toBeCloseTo(original[i].winRate,5);expect(cached[i].strength[0]).toBeCloseTo(original[i].strength[0],4);}
@@ -56,7 +56,7 @@ describe('MetaTFT original model and encoding',()=>{
     await expect(loadBattleModel(directory)).rejects.toThrow(/season/);
   });
   it('compacts known unencoded summons exactly like the original source without rejecting a valid board',()=>{
-    const original=board(2),withSummons={...original,units:[{id:'DA_Elderwood18_StonebarkTree',star:0,items:[]},original.units[0],{id:'DA_18_AzirSoldier',star:0,items:[]},original.units[1]]};
+    const original=board(2),withSummons={...original,units:[{id:'DA_BaronNashor19_Drum',star:0,items:[]},original.units[0],{id:'TFT19_Chogath',star:0,items:[]},original.units[1]]};
     const encoded=encodeBattleBoard(withSummons,lookup,'player');
     expect(encoded.unknown).toEqual([]);expect(encoded.modeledUnits).toEqual(original.units);expect(encoded.excludedUnits).toHaveLength(2);
     expect(encoded.inputs).toEqual(encodeBattleBoard(original,lookup,'player').inputs);
@@ -64,17 +64,18 @@ describe('MetaTFT original model and encoding',()=>{
     expect(()=>runtime.predict({...original,units:[{id:'FUTURE_UNKNOWN_HERO',star:1,items:[]},...original.units]},original)).toThrow(/Unsupported/);
   });
   it('keeps cached unit keys aligned to the compacted slots, even with interleaved and many summons',()=>{
-    const pairs=Array.from({length:12},(_,i)=>({player:{units:[...Array.from({length:18},()=>({id:'DA_Elderwood18_Lifeblossom',star:0,items:[]})),...board(i%3+1).units].reverse(),augments:[]},opponent:board((i+1)%3+1)}));
+    const pairs=Array.from({length:12},(_,i)=>({player:{units:[...Array.from({length:18},()=>({id:'DA_OceanSong19_Bongos',star:0,items:[]})),...board(i%3+1).units].reverse(),augments:[]},opponent:board((i+1)%3+1)}));
     const before=runtime.tensorCount(),full=runtime.predictBatch(pairs),cached=runtime.predictCachedBatch(pairs);
     cached.forEach((p,i)=>expect(p.winRate).toBeCloseTo(full[i].winRate,5));expect(runtime.tensorCount()).toBe(before);
-    const modified={...lookup,unit_traits:{...lookup.unit_traits,DA_Elderwood18_Lifeblossom:['Sprykin']}};
-    expect(encodeBattleBoard(pairs[0].player,modified,'player').traitCounts.Sprykin).toBe(1);
+    const modified={...lookup,unit_traits:{...lookup.unit_traits,DA_OceanSong19_Bongos:['OceanSong']}};
+    expect(encodeBattleBoard(pairs[0].player,modified,'player').traitCounts.OceanSong).toBe(1);
   });
-  it('preserves a Lux form trait even when its embedding and shared-pool identity match base Lux',()=>{
-    const form=encodeBattleBoard({units:[{id:'DA_18_Lux_Elderwood',star:2,items:[]}],augments:[]},lookup,'player');
-    const base=encodeBattleBoard({units:[{id:'DA_Lux18_Base',star:2,items:[]}],augments:[]},lookup,'player');
-    expect(form.inputs.player_unit_0_unit).toEqual(base.inputs.player_unit_0_unit);
-    expect(form.traitCounts.Elderwood).toBe(1);expect(base.traitCounts.Elderwood).toBeUndefined();
+  it('encodes a Seraphine battle form with its own embedding and trait while sharing the base shop pool',()=>{
+    const form=encodeBattleBoard({units:[{id:'TFT19_Seraphine',star:2,items:[]}],augments:[]},lookup,'player');
+    const base=encodeBattleBoard({units:[{id:'DA_Seraphine19_Indie',star:2,items:[]}],augments:[]},lookup,'player');
+    expect(form.inputs.player_unit_0_unit[lookup.unit_encodings.TFT19_Seraphine]).toBe(1);
+    expect(base.inputs.player_unit_0_unit[lookup.unit_encodings.DA_Seraphine19_Indie]).toBe(1);
+    expect(form.traitCounts.RisingStar).toBe(1);expect(base.traitCounts.RisingStar).toBeUndefined();expect(base.traitCounts.Indie).toBe(1);
   });
   it('reuses ordered whole-pair results including batch duplicates, while preserving original outputs and caller isolation',()=>{
     const a={...board(3,['DA_InfinityEdge','DA_LastWhisper']),augments:[Object.keys(lookup.augment_lookup)[0]],charms:Object.keys(lookup.charm_encodings).slice(0,1)},b=board(2,['DA_WarmogsArmor']);
@@ -103,8 +104,7 @@ describe('MetaTFT original model and encoding',()=>{
     const before=runtime.tensorCount();
     for(const options of [{pairCacheLimit:-1},{boardCacheLimit:0},{unitCacheLimit:1.5}])await expect(loadBattleModel(path.resolve('data/metatft-model'),options)).rejects.toThrow(/cache limits/);
     expect(runtime.tensorCount()).toBe(before);
-    const partner=Object.keys(lookup.unit_traits).find(id=>!id.includes('Lux')&&lookup.unit_encodings[id]!==undefined&&lookup.unit_traits[id].includes('Elderwood'))!;
-    const base={units:[{id:'DA_Lux18_Base',star:2,items:[]},{id:partner,star:2,items:[]}],augments:[]},form={...base,units:[{...base.units[0],id:'DA_18_Lux_Elderwood'},base.units[1]]},pairs=[{player:base,opponent:board(2)},{player:form,opponent:board(2)}];
+    const base={units:[{id:'DA_Seraphine19_Indie',star:2,items:[]},{id:'DA_Nasus19',star:2,items:[]}],augments:[]},form={...base,units:[{...base.units[0],id:'TFT19_Seraphine'},base.units[1]]},pairs=[{player:base,opponent:board(2)},{player:form,opponent:board(2)}];
     const full=runtime.predictBatch(pairs),cached=runtime.predictCachedBatch(pairs);cached.forEach((p,i)=>expect(p.winRate).toBeCloseTo(full[i].winRate,5));
     expect(runtime.predictCachedBatch(pairs)).toEqual(cached);
   });

@@ -43,7 +43,7 @@ describe('精简版（游戏专用）命令面', () => {
 describe('精简版仍能支撑游戏功能', () => {
   it('设置/阵容/热键/数据 全部可用', async () => {
     const f = createFakeCube({ windows: ['background', 'main', 'trick'] });
-    const app = createLeanBackground(f.cube, { getOwner: () => 'local', initialSet: 18 });
+    const app = createLeanBackground(f.cube, { getOwner: () => 'local', initialSet: 19 });
     await app.ready();
 
     // 设置
@@ -52,7 +52,7 @@ describe('精简版仍能支撑游戏功能', () => {
     expect(f.sent.some((x) => x.command === 'settingsChanged')).toBe(true);
 
     // 阵容 CRUD
-    const comp = await f.invoke('setMyTeamComps', { name: '开局阵容', set: 18, units: [{ character_id: 'DA_18_Caitlyn' }] } as any);
+    const comp = await f.invoke('setMyTeamComps', { name: '开局阵容', set: 19, units: [{ character_id: 'DA_Ashe19' }] } as any);
     expect(comp.id).toBeTruthy();
     expect((await f.invoke('getMyTeamComps', '' as any)).length).toBe(1);
 
@@ -61,30 +61,30 @@ describe('精简版仍能支撑游戏功能', () => {
     expect(await f.invoke('getStartRecordHotkey')).toBeUndefined();
 
     // 数据
-    expect((await f.invoke('getCharacters', 18 as any)).length).toBe(74);
+    expect((await f.invoke('getCharacters', 19 as any)).length).toBe(94);
     expect((await f.invoke('getItems')).length).toBeGreaterThan(150);
-    expect((await f.invoke('getSupportSets'))).toContain(18);
+    expect((await f.invoke('getSupportSets'))).toContain(19);
 
     // 阵容：默认合并全部源；可按 source 过滤
-    const all16 = await f.invoke('getComps', { set: 18, source: 'all' } as any);
-    const official16 = await f.invoke('getComps', { set: 18, source: 'official' } as any);
-    const blitz16 = await f.invoke('getComps', { set: 18, source: 'blitz' } as any);
-    expect(all16.length).toBe(official16.length + blitz16.length + 60);
-    const metatft18 = await f.invoke('getComps', { set: 18, source: 'metatft' } as any);
-    expect(Array.isArray(metatft18)).toBe(true);
+    const all16 = await f.invoke('getComps', { set: 19, source: 'all' } as any);
+    const official16 = await f.invoke('getComps', { set: 19, source: 'official' } as any);
+    const blitz16 = await f.invoke('getComps', { set: 19, source: 'blitz' } as any);
+    const metatft = await f.invoke('getComps', { set: 19, source: 'metatft' } as any);
+    expect(metatft.length).toBeGreaterThan(0);
+    expect(all16.length).toBe(official16.length + blitz16.length + metatft.length);
 
     app.dispose();
   });
 
   it('精简版数据集可直接驱动 trick 页面状态', async () => {    const f = createFakeCube();
-    const app = createLeanBackground(f.cube, { getOwner: () => 'local', initialSet: 18 });
+    const app = createLeanBackground(f.cube, { getOwner: () => 'local', initialSet: 19 });
     await app.ready();
-    const chars = await f.invoke('getCharacters', 18 as any);
+    const chars = await f.invoke('getCharacters', 19 as any);
     const catalog = chars.map((c: any) => ({ character_id: c.character_id, display_name: c.display_name, cost: c.cost }));
 
     const snap = buildSnapshot(
       [{ summoner: 'Me', tag_line: '1', health: 50, index: 0 }],
-      [{ summoner: 'Me', tag_line: '1', champions: [{ name: 'DA_18_Caitlyn', level: 2 }] }],
+      [{ summoner: 'Me', tag_line: '1', champions: [{ name: 'DA_Ashe19', level: 2 }] }],
     );
     const ctrl = createTrickController({ core: { snapshot: () => snap, onGame: () => () => {} }, catalog, costs: [2] });
     ctrl.apply(snap, 'players_info');

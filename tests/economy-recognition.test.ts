@@ -16,7 +16,7 @@ describe('economic state contracts',()=>{
     const r=createOriginalRecognition();r.accept(packet('tft_roster',[{summoner:'甲',tag_line:'1',health:100,is_locale:true}]));
     const items=[{summoner:'甲',tag_line:'1',bench_items:[{name:'DA_Component_RecurveBow',count:2}]}];
     expect(r.accept(packet('tft_item_bench',items))).toBe(true);expect(r.view().itemBenches).toEqual(items);
-    r.accept(packet('tft_board',{cell_1:{name:'DA_18_Akali_AD',level:1}}));r.accept(packet('tft_bench',{cell_3:{name:'DA_18_Akali_AD',level:1}}));
+    r.accept(packet('tft_board',{cell_1:{name:'DA_Katarina19',level:1}}));r.accept(packet('tft_bench',{cell_3:{name:'DA_Katarina19',level:1}}));
     expect(r.view().ownHoldings?.bench?.[0]).toMatchObject({position:30,area:'bench'});
     r.accept(packet('tft_roster',[{summoner:'乙',health:100,is_locale:true}]));expect(r.view().itemBenches).toBeUndefined();expect(r.view().ownHoldings).toBeUndefined();
   });

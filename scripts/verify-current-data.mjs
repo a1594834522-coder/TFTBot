@@ -22,6 +22,9 @@ for (const c of comps) for (const u of c.units) {
   for (const i of u.items ?? []) if (!items.has(i)) throw new Error(`阵容装备缺失 ${i}`);
 }
 const names = [...data.characters[set], ...data.items, ...data.traits, ...data.augments].map(e => e.display_name).concat(comps.map(c => c.name));
-// Official Chinese names can include Roman tiers and terms such as “DD街区”.
-if (names.some(name => !name || !/[\u3400-\u9fff]/.test(name) || /(?:DA_|TFT\d+_)/.test(name))) throw new Error('存在缺失或非中文显示名称');
-console.log(`[data] S${set} only · 中文名称和阵容引用校验通过`);
+// Official Chinese names may be Latin (“EMO”, “K/DA”, “R&B”); reject only missing names and raw IDs.
+const bad = names.filter(name => !name || name.includes('名称待更新') || /(?:DA_|TFT\d+_)/.test(name));
+if (bad.length) throw new Error(`存在缺失或未翻译的显示名称：${bad.slice(0, 5).join('、')}`);
+for (const file of ['current-shop-mechanics', 'current-non-pool-units', 'battle-unit-policy']) if (read(file).set !== set) throw new Error(`${file} 赛季不符`);
+if (JSON.parse(fs.readFileSync('data/metatft-model/manifest.json', 'utf8')).set !== set) throw new Error('胜率模型赛季不符');
+console.log(`[data] S${set} only · 名称和阵容引用校验通过`);

@@ -2,8 +2,10 @@
 /**
  * metatft-sync.mjs —— 从 MetaTFT 拉一套阵容快照，落成 data/metatft-comps.json
  *
- *   npm run metatft:sync                      # 拉 Set 18 / queue 1100
- *   node scripts/metatft-sync.mjs --set 18 --queue 1100 --details 12
+ *   npm run metatft:sync                      # 拉当前赛季 / queue 1100
+ *   node scripts/metatft-sync.mjs --queue 1100 --details 12
+ *
+ * 赛季跟随 data/tft-sets.json；换赛季先跑 scripts/season-sync.mjs 再跑本脚本。
  *   node scripts/metatft-sync.mjs --dry       # 只探测，不写文件
  *
  * 为什么是「快照」而不是运行时联网：
@@ -91,6 +93,15 @@ try {
     }
   }
   log(`解析出 ${comps.length} 套阵容`);
+  // MetaTFT 的聚类名是英文 / ID 拼接，换成中文名；有未知 ID 时按主羁绊命名。
+  const names = JSON.parse(fs.readFileSync(path.join(root, 'data', 'metatft-zh-names.json'), 'utf8'));
+  for (const c of comps) {
+    c.name = String(c.name ?? '').replace(/(?:DA_|TFT\d+_)[A-Za-z0-9_]+/g, id => names.units[id] ?? names.traits[id] ?? '待更新').replace(/(\d+)D/g, '$1级搜牌');
+    if (!c.name || c.name.includes('待更新')) {
+      const traits = [...(c.synergy ?? [])].sort((a, b) => b.count - a.count).slice(0, 2).map(t => `${t.count}${names.traits[t.trait_id] ?? '羁绊'}`);
+      c.name = `${traits.join(' / ') || '精选阵容'} · ${c.units.length}人`;
+    }
+  }
 
   const grouped = groupBySet(comps, set);
   if (Object.keys(grouped).some(s => Number(s) !== set)) throw new Error('阵容数据包含非当前赛季');

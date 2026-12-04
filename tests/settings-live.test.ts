@@ -10,17 +10,17 @@ import { createTrickController } from '../src/windows/trick/controller';
 import { buildSnapshot } from '../src/game/roster';
 import { dataset } from '../src/game/tft-data';
 
-const catalog = dataset.charactersOf(18).map((c) => ({ character_id: c.character_id, display_name: c.display_name, cost: c.cost }));
+const catalog = dataset.charactersOf(19).map((c) => ({ character_id: c.character_id, display_name: c.display_name, cost: c.cost }));
 const snap = buildSnapshot(
   [{ summoner: 'Me', tag_line: '1', health: 40, index: 0 }],
-  [{ summoner: 'Me', tag_line: '1', champions: [{ name: 'DA_18_Caitlyn', level: 2 }] }],
+  [{ summoner: 'Me', tag_line: '1', champions: [{ name: 'DA_Ashe19', level: 2 }] }],
 );
 const coreOf = () => ({ snapshot: () => snap, onGame: () => () => {} });
 
 async function renderTrick(settings: any, highlightIds: string[] = []) {
   const ctrl = createTrickController({ core: coreOf(), catalog, costs: [2], meName: 'Me#1' });
   ctrl.apply(snap, 'players_info');
-  const html = await renderToString(createSSRApp({ render: () => h(TrickPage, { controller: ctrl, set: 18, settings, highlightIds }) }));
+  const html = await renderToString(createSSRApp({ render: () => h(TrickPage, { controller: ctrl, set: 19, settings, highlightIds }) }));
   ctrl.dispose();
   return html;
 }
@@ -28,7 +28,7 @@ async function renderTrick(settings: any, highlightIds: string[] = []) {
 async function renderTracker(settings: any) {
   const ctrl = createTrickController({ core: coreOf(), catalog, costs: [2], meName: 'Me#1' });
   ctrl.apply(snap, 'players_info');
-  const html = await renderToString(createSSRApp({ render: () => h(TrackerPage, { controller: ctrl, set: 18, settings }) }));
+  const html = await renderToString(createSSRApp({ render: () => h(TrackerPage, { controller: ctrl, set: 19, settings }) }));
   ctrl.dispose();
   return html;
 }
@@ -84,8 +84,8 @@ describe('页面按设置门控', () => {
   });
 
   it('关掉棋盘高亮 → 不再有 highlight 格', async () => {
-    const on = await renderTrick(normalizeSettings({ chessHighlight: true }), ['DA_18_Caitlyn']);
-    const off = await renderTrick(normalizeSettings({ chessHighlight: false }), ['DA_18_Caitlyn']);
+    const on = await renderTrick(normalizeSettings({ chessHighlight: true }), ['DA_Ashe19']);
+    const off = await renderTrick(normalizeSettings({ chessHighlight: false }), ['DA_Ashe19']);
     expect(/class="[^"]*\bhighlight\b[^"]*"/.test(on)).toBe(true);
     expect(/class="[^"]*\bhighlight\b[^"]*"/.test(off)).toBe(false);
   });

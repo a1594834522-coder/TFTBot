@@ -54,7 +54,7 @@ describe('background 装配（命令注册与回包）', () => {
     const f = createFakeCube();
     const app = createBackgroundApp(f.cube, { api: apiStub(), getOwner: () => 'u1' });
     await app.ready();
-    const saved = await f.invoke('setMyTeamComps', { name: '测试阵容', set: 18, units: [{ character_id: 'X' }] } as any);
+    const saved = await f.invoke('setMyTeamComps', { name: '测试阵容', set: 19, units: [{ character_id: 'X' }] } as any);
     expect(saved.name).toBe('测试阵容');
     const list = await f.invoke('getMyTeamComps', '' as any);
     expect(list.length).toBe(1);
@@ -70,9 +70,9 @@ describe('background 装配（命令注册与回包）', () => {
     const app = createBackgroundApp(f.cube, { api: apiStub(), getOwner: () => 'u1' });
     await app.ready();
     const details = JSON.stringify({ units: [{ character_id: 'Y' }] });
-    await f.invoke('setPinCompsInfo', { type: 'mycomps', set: 18, details } as any);
+    await f.invoke('setPinCompsInfo', { type: 'mycomps', set: 19, details } as any);
     const pin = await f.invoke('getPinCompsInfo');
-    expect(pin).toEqual({ type: 'mycomps', set: 18, details });
+    expect(pin).toEqual({ type: 'mycomps', set: 19, details });
     expect(f.sent.some((s) => s.command === 'pinCompsChanged')).toBe(true);
     app.dispose();
   });
@@ -90,10 +90,10 @@ describe('background 装配（命令注册与回包）', () => {
 
   it('赛季/语言：setCurrentSet 持久化并广播，重启后读回', async () => {
     const f = createFakeCube();
-    const app = createBackgroundApp(f.cube, { api: apiStub(), getOwner: () => 'u1', initialSet: 18 });
+    const app = createBackgroundApp(f.cube, { api: apiStub(), getOwner: () => 'u1', initialSet: 19 });
     await app.ready();
     await f.invoke('setCurrentSet', 16 as any);
-    expect(await f.invoke('getCurrentSet')).toBe(18);
+    expect(await f.invoke('getCurrentSet')).toBe(19);
     expect(f.sent.some((s) => s.command === 'currentSetChanged')).toBe(false);
     await f.invoke('setCurLocale', 'en-US' as any);
     expect(await f.invoke('getCurLocale')).toBe('en-US');
@@ -101,7 +101,7 @@ describe('background 装配（命令注册与回包）', () => {
 
     const app2 = createBackgroundApp(f.cube, { api: apiStub(), getOwner: () => 'u1' });
     await app2.ready();
-    expect(await f.invoke('getCurrentSet')).toBe(18);
+    expect(await f.invoke('getCurrentSet')).toBe(19);
     expect(await f.invoke('getCurLocale')).toBe('en-US');
     app2.dispose();
   });
@@ -151,16 +151,16 @@ describe('background 装配（命令注册与回包）', () => {
 
   it('游戏数据：getCharacters/getItems/getTraits 来自真实数据集', async () => {
     const f = createFakeCube();
-    const app = createBackgroundApp(f.cube, { api: apiStub(), getOwner: () => 'u1', initialSet: 18 });
+    const app = createBackgroundApp(f.cube, { api: apiStub(), getOwner: () => 'u1', initialSet: 19 });
     await app.ready();
-    const chars = await f.invoke('getCharacters', 18 as any);
-    expect(chars.length).toBe(74);
+    const chars = await f.invoke('getCharacters', 19 as any);
+    expect(chars.length).toBe(94);
     expect(chars[0].character_id).toMatch(/^DA_/);
     const items = await f.invoke('getItems');
     expect(items.length).toBeGreaterThan(150);
     const traits = await f.invoke('getTraits');
     expect(traits.length).toBeGreaterThan(30);
-    expect(await f.invoke('getSupportSets')).toEqual([18]);
+    expect(await f.invoke('getSupportSets')).toEqual([19]);
     expect(await f.invoke('getRankData')).toEqual([]);
     expect(await f.invoke('getUnitsItems')).toEqual({});
     app.dispose();

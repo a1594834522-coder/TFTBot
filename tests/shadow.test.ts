@@ -8,7 +8,7 @@ const dir = path.join(__dirname, 'fixtures');
 const record = fs.readFileSync(path.join(dir, 'round.jsonl'), 'utf8');
 const golden = JSON.parse(fs.readFileSync(path.join(dir, 'round.golden.json'), 'utf8'));
 
-const catalog = dataset.charactersOf(18).map((c) => ({ character_id: c.character_id, display_name: c.display_name, cost: c.cost }));
+const catalog = dataset.charactersOf(19).map((c) => ({ character_id: c.character_id, display_name: c.display_name, cost: c.cost }));
 
 describe('shadow 回归（录像 → 摘要 与基准一致）', () => {
   it('摘要结构与 golden 完全一致', () => {

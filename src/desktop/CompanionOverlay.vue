@@ -4,6 +4,7 @@ import type { SelectedComp } from '../game/selected-comp';
 import type { ReaderStatus } from '../recognition/status';
 import { overlayModel } from '../game/overlay-model';
 import type {BattleForecast} from '../game/battle-forecast';
+import {CURRENT_SET} from '../game/current-season';
 const props=defineProps<{comp:SelectedComp|null;status:ReaderStatus|null;state:{collapsed:boolean;locked:boolean;visible:boolean};battle?:BattleForecast|null}>();
 const emit=defineEmits<{action:[action:'collapse'|'expand'|'lock'|'unlock'|'hide']}>();
 const model=computed(()=>overlayModel(props.status));
@@ -11,9 +12,8 @@ const units=computed(()=>props.comp?.units??[]);
 const hover=ref<string|null>(null),pinned=ref<string|null>(null),anchor=ref(14);
 const active=computed(()=>pinned.value??hover.value);
 const card=computed(()=>active.value?model.value.card(active.value):null);
-const info=computed(()=>!model.value.fresh?'等待实时对局':!model.value.complete?'等待全场持牌数据':!model.value.level?'等待等级数据':'S18 PBE 参数 · 4–5英雄格');
+const info=computed(()=>!model.value.fresh?'等待实时对局':!model.value.complete?'等待全场持牌数据':!model.value.level?'等待等级数据':`S${CURRENT_SET} 商店参数 · 5英雄格`);
 const gold=(value:number|null)=>value===null?'—':value>=1e8?'>1亿':value>=10000?`${Number((value/10000).toFixed(1))}万`:value>=1000?`${Number((value/1000).toFixed(1))}千`:`${Number(value.toFixed(1))}`;
-const goldRange=(low:number|null,high:number|null)=>low===null||high===null?'—':gold(low)===gold(high)?gold(low):gold(low)+'–'+gold(high);
 function reveal(id:string,event:Event){hover.value=id;const el=event.currentTarget as HTMLElement;anchor.value=Math.min(352,Math.max(12,el.offsetLeft-45));}
 watch([()=>props.comp?.key,()=>props.state.collapsed],()=>{pinned.value=null;hover.value=null;});
 </script>
@@ -39,7 +39,7 @@ watch([()=>props.comp?.key,()=>props.state.collapsed],()=>{pinned.value=null;hov
     <aside v-if="card && !state.collapsed" class="hud-popover" :style="{left:anchor+'px'}" role="status" data-overlay-budget>
       <div class="popover-top"><strong>{{ card.name }}</strong><span>{{ card.cost }}费</span><button v-if="pinned" aria-label="关闭英雄详情" @click="pinned=null;hover=null">×</button></div>
       <template v-if="card.availability"><div class="gold-line" data-current-shop-copy><span>商店已有 {{ card.availability.count }} 张</span><b class="available-label">无需刷新</b></div><div class="popover-note"><span>标价 {{ card.availability.price }} 金 / 张</span><span>{{ card.availability.hidden?'商店暂隐藏':card.availability.affordableCount===null?'金币待同步':card.availability.affordableCount?'可买 '+card.availability.affordableCount+' 张':'还差 '+card.availability.missingGold+' 金' }}</span></div></template>
-      <template v-else-if="card.result"><div class="gold-line"><span>下一张 · 平均刷新</span><b>{{ goldRange(card.result.meanGold,card.fourSlotResult?.meanGold??null) }}<small v-if="card.result.meanGold!==null"> 金</small></b></div><div class="popover-note">90% {{ goldRange(card.result.gold90,card.fourSlotResult?.gold90??null) }}{{ card.result.gold90===null?'':' 金' }}<span>购买另 {{ card.cost }} 金</span></div><small class="model-note" title="分别按每次五格和四格英雄计算；仙灵刷新阶段未确认，这是模型参数范围，不是置信区间。">{{ card.result.meanGold===null?card.result.reason:info+' · 非保底' }}</small></template>
+      <template v-else-if="card.result"><div class="gold-line"><span>下一张 · 平均刷新</span><b>{{ gold(card.result.meanGold) }}<small v-if="card.result.meanGold!==null"> 金</small></b></div><div class="popover-note">90% {{ gold(card.result.gold90) }}{{ card.result.gold90===null?'':' 金' }}<span>购买另 {{ card.cost }} 金</span></div><small class="model-note" title="按每次五格英雄、同档位无放回抽取计算，是模型期望，不是保底。">{{ card.result.meanGold===null?card.result.reason:info+' · 非保底' }}</small></template>
       <span v-else class="waiting-detail">{{ info }}</span>
     </aside>
   </section>

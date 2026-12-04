@@ -2,9 +2,16 @@ import { describe, expect, it } from 'vitest';
 import { createSSRApp, h } from 'vue';
 import { renderToString } from 'vue/server-renderer';
 import CompsPanel from '../src/ui/CompsPanel.vue';
-import { allComps, metatftComps } from '../src/game/comps-sources';
+import { allComps } from '../src/game/comps-sources';
+import { CURRENT_SET } from '../src/game/current-season';
+import type { OfficialComp } from '../src/game/comps-data';
 
-const mixed = [...allComps({ set: 18 }), ...metatftComps(18)];
+// S19 的内嵌官网 / Blitz 为空，混入两条小样本以覆盖三种来源。
+const bundledSamples: OfficialComp[] = [
+  { id: 101, name: '护卫 艾希', tier: 1, units: [{ character_id: 'DA_Ashe19' }], synergy: [] },
+  { id: 'trait:DA_Jazz19,unit:DA_Galio19', name: '爵士乐 加里奥', tier: 1, units: [{ character_id: 'DA_Galio19' }], synergy: [] },
+];
+const mixed = [...allComps({ set: CURRENT_SET }), ...bundledSamples];
 
 describe('CompsPanel 交互芯片', () => {
   it('渲染 4 个源芯片 + 6 个 Tier 芯片', async () => {
@@ -33,7 +40,7 @@ describe('CompsPanel 交互芯片', () => {
       createSSRApp({ render: () => h(CompsPanel, { comps: mixed, source: 'official', limit: 100 }) }),
     );
     const srcs = [...html.matchAll(/data-source="([^"]+)"/g)].map((m) => m[1]);
-    expect(srcs.every((s) => s === 'official')).toBe(true);
+    expect(srcs).toEqual(['official']);
   });
 
   it('无数据时芯片仍在（可点回去）', async () => {

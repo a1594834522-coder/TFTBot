@@ -2,11 +2,11 @@
 
 TypeScript / Vue 重构的独立 Windows 云顶助手，直接打开桌面窗口。
 
-默认使用 **MetaTFT** 阵容与海克斯评级，官网和 Blitz 用于辅助对照。只保留最新赛季（当前 S18），英雄、阵容、装备、羁绊和海克斯名称统一中文。海克斯评级属于作者建议，不等同于统计胜率。
+默认使用 **MetaTFT** 阵容与海克斯评级。只保留最新赛季（当前 S19），英雄、阵容、装备、羁绊和海克斯名称统一中文。海克斯评级属于作者建议，不等同于统计胜率。
 
 双击 [启动TFTBot.cmd](启动TFTBot.cmd)，或运行已打包的 `desktop-release/TFTBot-win32-x64/TFTBot.exe`。请保留整个发布文件夹。
 
-1.13.1 减少实时留牌计算的重复等待：复用已核对的转移和冻结策略，当前商店实体、成本及对手仍重新验证。保留“关键二星”目标及墨色精简桌面。详见 [版本说明](docs/RELEASE-1.13.1.md)、[响应对照](docs/PURSUIT-REUSE.md)、[可观察搜牌策略](docs/ADAPTIVE-PURSUIT.md) 与 [当前留牌比较](docs/CURRENT-PURSUIT.md)。
+1.14.0 切换到 S19：英雄、羁绊、装备、海克斯、牌池、商店概率、胜率模型和 MetaTFT 阵容全部换成新赛季；记牌器支持 7 费英雄（占 5 费档位），去掉仙灵相关显示。已暂停的智能建议代码从当前代码树移除。详见 [版本说明](docs/RELEASE-1.14.0.md)。
 
 ```bash
 npm start              # 构建并打开独立桌面窗口
@@ -14,7 +14,7 @@ npm run pack:desktop   # 生成独立 staging 便携包，不覆盖正在运行�
 npm run test:desktop   # 真实 Electron 窗口冒烟检查
 ```
 
-围绕玩家手选的阵容主线提供前期过渡留牌、赌狗 / 84 / 95 分类浏览、三类搜牌参考、4-2 替代核心比较及真实高人口变体，以及阵容筛选、独立局内评级与记牌浮窗。桌面规划与手选阵容同步。建议模型使用真实聚合关联、装备实体分配和有限牌池计算，真实排位收益尚待校准。对局采集依赖本机 `E:/amumu` 的原生组件，仓库不分发原版二进制；无需打开原版前端。当前不执行自动买牌、刷新或摆位。详见 [原生采集验证记录](docs/ORIGINAL-RECOGNITION.md) 与 [功能路线](docs/FEATURE-ROADMAP.md)。
+提供 MetaTFT 阵容浏览与手选主线、全场记牌器与下一张刷牌预算、局内记牌浮窗、海克斯评级与商店目标高亮叠加层，以及单场胜率参考。阵容由玩家手选，程序不做跨阵容的自动建议。对局采集依赖本机 `E:/amumu` 的原生组件，仓库不分发原版二进制；无需打开原版前端。当前不执行自动买牌、刷新或摆位。详见 [原生采集验证记录](docs/ORIGINAL-RECOGNITION.md) 与 [功能路线](docs/FEATURE-ROADMAP.md)。
 
 以下同时保留宿主扩展的开发说明；独立桌面版不需要原阿木木客户端。
 
@@ -173,7 +173,7 @@ npx vitest run tests/cardTracker.test.ts
 图片/图标版权归各自所有者。
 
 
-记牌器、刷牌金币估算及局内叠加层：见 [说明](docs/CARD-TRACKER.md)。对局面板打开记牌浮窗，F8 显示/隐藏，Ctrl+Shift+F8 切换鼠标穿透；海克斯评级独立显示在游戏三选一卡片下方。等级与持牌支持原生采集；新版完整实战仍待验收，S18 PBE 参考数值待核对。
+记牌器、刷牌金币估算及局内叠加层：见 [说明](docs/CARD-TRACKER.md)。对局面板打开记牌浮窗，F8 显示/隐藏，Ctrl+Shift+F8 切换鼠标穿透；海克斯评级独立显示在游戏三选一卡片下方。等级与持牌支持原生采集；S19 实局采集仍待验收，商店概率暂沿用 S18 的游戏掉率表（CommunityDragon 尚无 S19 数据）。
 
 
 ## 候选对手采集（1.1.1）
@@ -182,7 +182,7 @@ npx vitest run tests/cardTracker.test.ts
 
 ## 数据与仓库
 
-正常构建直接使用 `data/` 中的当前赛季快照，不需要开发者机器上的外部目录。若重新生成装备/阵容机制资料，请设置 `METATFT_REFERENCE_DIR` 指向包含 `TFTSet18_latest_en_us.json` 等文件的本地参考目录；聚合资料重建还需要同步脚本生成的 `dist/` 缓存。
+正常构建直接使用 `data/` 中的当前赛季快照，不需要开发者机器上的外部目录。换赛季运行 `node scripts/season-sync.mjs`，再 `npx vite build && npm run metatft:sync -- --decision`，详见 [数据源](docs/DATA-SOURCES.md)。
 
 开发依赖使用 `npm ci` 安装。打包需要 Windows x64；原生采集测试另需本机原版组件。日志、用户配置、构建目录、便携程序、原版提取文件与内部工作记录不会提交到 Git。
 

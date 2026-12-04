@@ -52,29 +52,29 @@ describe('boot 实际组件联动', () => {
 
   it('赛季切换同步窗口、计算目录与阵容数据，重启恢复保存的赛季', async () => {
     const f = createFakeCube();
-    const a = await start({ cube: f.cube, window: 'tracker', el: '#tracker', initialSet: 18 });
-    const b = await start({ cube: f.cube, window: 'trick', el: '#trick', initialSet: 18 });
-    find(roots.get('#tracker')!, (n) => n.type === 'button' && n.props['data-set'] === 18)!.props.onClick();
+    const a = await start({ cube: f.cube, window: 'tracker', el: '#tracker', initialSet: 19 });
+    const b = await start({ cube: f.cube, window: 'trick', el: '#trick', initialSet: 19 });
+    find(roots.get('#tracker')!, (n) => n.type === 'button' && n.props['data-set'] === 19)!.props.onClick();
     await flush();
-    expect(a.lean.currentSet()).toBe(18);
-    expect(b.lean.currentSet()).toBe(18);
+    expect(a.lean.currentSet()).toBe(19);
+    expect(b.lean.currentSet()).toBe(19);
     expect(find(roots.get('#tracker')!, (n) => n.props['data-comps'] > 0)).toBeTruthy();
     expect(a.core.pool().some((r) => r.champion.startsWith('DA_'))).toBe(true);
     const resumed = await start({ cube: f.cube, window: 'none' });
-    expect(resumed.lean.currentSet()).toBe(18);
+    expect(resumed.lean.currentSet()).toBe(19);
     await resumed.lean.setCurrentSet(999);
-    expect(resumed.lean.currentSet()).toBe(18);
+    expect(resumed.lean.currentSet()).toBe(19);
   });
 
   it('恢复英雄选择，已经打开的详情窗口也能切换英雄', async () => {
     const f = createFakeCube({ windows: ['main', 'characterwin'] });
-    await openCharacterWindow(f.cube, 'DA_18_Caitlyn');
-    await start({ cube: f.cube, window: 'characterwin', initialSet: 18 });
+    await openCharacterWindow(f.cube, 'DA_Ashe19');
+    await start({ cube: f.cube, window: 'characterwin', initialSet: 19 });
     await flush();
-    expect(find(roots.get('#app')!, (n) => n.props['data-character-id'] === 'DA_18_Caitlyn')).toBeTruthy();
-    await openCharacterWindow(f.cube, 'DA_18_Ahri');
+    expect(find(roots.get('#app')!, (n) => n.props['data-character-id'] === 'DA_Ashe19')).toBeTruthy();
+    await openCharacterWindow(f.cube, 'DA_19_Ahri');
     await flush();
-    expect(find(roots.get('#app')!, (n) => n.props['data-character-id'] === 'DA_18_Ahri')).toBeTruthy();
+    expect(find(roots.get('#app')!, (n) => n.props['data-character-id'] === 'DA_19_Ahri')).toBeTruthy();
   });
 
   it('销毁并重开窗口不会累积事件监听或计时器', async () => {
@@ -89,12 +89,12 @@ describe('boot 实际组件联动', () => {
 
   it('旧宿主的赛季偏好和列表不能重新启用历史赛季', async () => {
     const f = createFakeCube();
-    const h = await start({ cube: f.cube, window: 'trick', supportSets: [16, 17], initialSet: 18 });
-    expect(h.lean.currentSet()).toBe(18);
-    expect(h.lean.supportSets).toEqual([18]);
+    const h = await start({ cube: f.cube, window: 'trick', supportSets: [16, 17], initialSet: 19 });
+    expect(h.lean.currentSet()).toBe(19);
+    expect(h.lean.supportSets).toEqual([19]);
     expect(find(roots.get('#app')!, (n) => n.type === 'button' && n.props['data-set'] === 16)).toBeUndefined();
     await h.lean.setCurrentSet(16);
-    expect(h.lean.currentSet()).toBe(18);
+    expect(h.lean.currentSet()).toBe(19);
   });
 
   it('shadow 遵循存储开关，持久化保持 2000 条上限且可清空', async () => {

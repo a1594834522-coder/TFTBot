@@ -4,7 +4,7 @@
  * 数据以 JS 字面量塞在 52k 行压缩产物里，靠字符串表解码；
  * 这里：抽成 JSON（`data/tft-sets.json`），加类型 + 索引，一次构图反复查询。
  *
- * 只发布最新赛季。当前 S18：74 英雄、161 装备、37 羁绊、260 海克斯定义。
+ * 只发布最新赛季，由 scripts/season-sync.mjs 从 MetaTFT 定义表生成。
  */
 import raw from '../../data/tft-sets.json';
 

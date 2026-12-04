@@ -10,8 +10,8 @@ import ItemHover from '../../ui/ItemHover.vue';
 import SetSwitcher from '../../ui/SetSwitcher.vue';
 import { CURRENT_SET } from '../../game/current-season';
 import { dataset } from '../../game/tft-data';
-import { comps as compsData, type OfficialComp } from '../../game/comps-data';
-import { metatftComps } from '../../game/comps-sources';
+import type { OfficialComp } from '../../game/comps-data';
+import { allComps, metatftComps } from '../../game/comps-sources';
 import type { Settings } from '../../core/settings';
 
 const props = withDefaults(
@@ -57,7 +57,7 @@ const onChangeSet = (s: number) => {
 
 /** 含该英雄的阵容（优先用外部传入，否则查数据集） */
 const relatedComps = computed(() => {
-  const all = props.comps?.length ? props.comps : compsData.comps(localSet.value);
+  const all = props.comps?.length ? props.comps : allComps({ set: localSet.value });
   return all
     .filter((c) => c.units.some((u) => u.character_id === props.characterId))
     .sort((a, b) => (a.tier ?? 99) - (b.tier ?? 99))

@@ -10,11 +10,11 @@ async function render(comp: any, props: Record<string, any>): Promise<string> {
 
 describe('UI：棋子悬浮卡', () => {
   it('渲染真实数据（名字/费用/羁绊/技能/装备）', async () => {
-    const html = await render(CharacterHover, { characterId: 'DA_18_Caitlyn', set: 18, level: 2, items: ['DA_Component_BFSword'] });
-    expect(html).toContain('凯特琳');
+    const html = await render(CharacterHover, { characterId: 'DA_Ashe19', set: 19, level: 2, items: ['DA_Component_BFSword'] });
+    expect(html).toContain('艾希');
     expect(html).toContain('2费');
     expect(html).toContain('★★');
-    expect(html).toContain('data-character-id="DA_18_Caitlyn"');
+    expect(html).toContain('data-character-id="DA_Ashe19"');
     expect(html).toContain('data-trait-id=');
     expect(html).toContain('暴风大剑');
     // 2 星血量 = 基础 ×1.8
@@ -22,8 +22,8 @@ describe('UI：棋子悬浮卡', () => {
   });
 
   it('compact 模式只留头部+羁绊，不渲染技能描述', async () => {
-    const html = await render(CharacterHover, { characterId: 'DA_18_Caitlyn', set: 18, compact: true });
-    expect(html).toContain('凯特琳');
+    const html = await render(CharacterHover, { characterId: 'DA_Ashe19', set: 19, compact: true });
+    expect(html).toContain('艾希');
     expect(html).not.toContain('ch-desc');
     expect(html).not.toContain('推荐');
   });
@@ -58,14 +58,14 @@ describe('UI：装备悬浮卡', () => {
 
 describe('UI：羁绊悬浮卡', () => {
   it('按人数点亮层级并给出下一档距离', async () => {
-    const html = await render(TraitHover, { traitId: 'DA_18_Inferno', count: 3 });
+    const html = await render(TraitHover, { traitId: 'DA_Jazz19', count: 3 });
     expect(html).toContain('data-count="3"');
     expect(html).toContain('active'); // 2 人档已亮
     expect(html).toContain('再 1 人'); // 到 4 人
   });
 
   it('0 人不显示计数，未知羁绊兜底', async () => {
-    const html = await render(TraitHover, { traitId: 'DA_18_Inferno', count: 0 });
+    const html = await render(TraitHover, { traitId: 'DA_Jazz19', count: 0 });
     expect(html).not.toContain('tr-count');
     const bad = await render(TraitHover, { traitId: 'nope' });
     expect(bad).toContain('未知羁绊');

@@ -2,7 +2,7 @@ import {describe,it,expect} from 'vitest';
 import {aggregateBattleForecast,battleRequest,opponentWeights,type BattleRequest} from '../src/game/battle-forecast';
 import {createOriginalRecognition} from '../src/recognition/original-events';
 import type {ReaderStatus} from '../src/recognition/status';
-import live from './fixtures/native-scoreboard-s18.json';
+import live from './fixtures/native-scoreboard-s19.json';
 const packet=(key:string,value:unknown)=>JSON.stringify({type:'info',category:'game_info',key,value:JSON.stringify(value)});
 function reader(){const r=createOriginalRecognition(()=>1000);r.accept(packet('tft_roster',live.roster));r.accept(packet('tft_board',live.board));r.accept(packet('tft_bench',live.bench));expect(r.acceptScoreboard(live.frame)).toBeNull();return r;}
 const status=(r:ReturnType<typeof reader>)=>({phase:'receiving',lastFrameAt:1000,cards:r.view(),tracker:r.tracker()} as ReaderStatus);
@@ -17,13 +17,13 @@ describe('weighted next-opponent evidence',()=>{
   it('preserves board/bench locations from the real native fixture and never fights bench units',()=>{
     const r=reader(),request=battleRequest(status(r),1000)!;
     const own=request.local.units.map(u=>u.id);
-    expect(own).toContain('DA_18_Leona');expect(own).not.toContain('DA_18_Kayle');
+    expect(own).toContain('DA_Taric19');expect(own).not.toContain('DA_Jax19');
     const first=request.targets.find(t=>t.id==='玩家0#测试')!;
-    expect(first.board?.units.filter(u=>u.id==='DA_18_Ornn')).toHaveLength(1);
+    expect(first.board?.units.filter(u=>u.id==='DA_Gnar19')).toHaveLength(1);
     expect(first.gaps).toContain('装备未齐');expect(first.gaps).toContain('海克斯未齐');
   });
   it('does not infer naked equipment from missing fields; preserves observed personal equipment',()=>{
-    const r=reader();r.accept(packet('tft_board',{cell_1:{name:'DA_18_Leona',level:2,item_1:'DA_InfinityEdge',item_2:'',item_3:''}}));
+    const r=reader();r.accept(packet('tft_board',{cell_1:{name:'DA_Taric19',level:2,item_1:'DA_InfinityEdge',item_2:'',item_3:''}}));
     const request=battleRequest(status(r),1000)!;
     expect(request.local.units[0].items).toEqual(['DA_InfinityEdge']);expect(request.localGaps).not.toContain('装备未齐');
     expect(request.localGaps).toContain('海克斯未齐');
@@ -31,7 +31,7 @@ describe('weighted next-opponent evidence',()=>{
   });
   it('keeps observed opponent equipment separate from pool data, and invalidates it if the board changes',()=>{
     const r=reader();r.accept(packet('tft_opp','玩家0#测试'));
-    r.accept(packet('tft_board_opponent',{cell_1:{name:'DA_18_Ornn',level:1,item_1:'DA_InfinityEdge',item_2:'',item_3:''},cell_2:{name:'DA_18_Leona',level:1,item_1:'',item_2:'',item_3:''}}));
+    r.accept(packet('tft_board_opponent',{cell_1:{name:'DA_Gnar19',level:1,item_1:'DA_InfinityEdge',item_2:'',item_3:''},cell_2:{name:'DA_Taric19',level:1,item_1:'',item_2:'',item_3:''}}));
     const matching=battleRequest(status(r),1000)!.targets.find(t=>t.id==='玩家0#测试')!;
     expect(matching.board?.units.some(u=>u.items.includes('DA_InfinityEdge'))).toBe(true);
     const changed=structuredClone(live.frame);changed.players[0].champions.find(c=>c.location===1)!.level=2;

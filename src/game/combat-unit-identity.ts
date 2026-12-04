@@ -6,4 +6,3 @@ export const combatForms=policy.forms as Record<string,CombatForm>;
  * traits even when it shares the same shop champion and embedding. */
 export const combatHeroId=(id:string)=>combatForms[id]?id:normalizeShopHero(id);
 export const combatFormName=(id:string)=>combatForms[id]?.name??null;
-export const combatAuxiliaryName=(id:string)=>(policy.auxiliaries as Record<string,{name:string}>)[id]?.name??'独立单位';

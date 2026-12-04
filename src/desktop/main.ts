@@ -12,6 +12,7 @@ import { createNativeReader } from './native-reader';
 import { createLiveMonitor } from './live-monitor';
 import { resolveSelectedComp, highlightedCompUnits } from '../game/selected-comp';
 import {dataset} from '../game/tft-data';
+import {shopCatalog} from '../game/shop-mechanics';
 import {createBattleService} from './battle-service';
 import {version as applicationVersion} from '../../package.json';
 import {createHash} from 'node:crypto';
@@ -120,7 +121,7 @@ async function start() {
     if (!augmentWindow || augmentWindow.isDestroyed()) return;
     const bounds = nativeSmoke ? screen.getPrimaryDisplay().bounds : status.gameBounds ? screen.screenToDipRect(null, status.gameBounds) : null;
     const shopVisible=status.cards.shopVisible!==false;
-    const hasContent = !!status.opponentVision?.rows.length || battles.snapshot().weightSource!=='uniform' || status.cards.augments.some(Boolean) || shopVisible && (status.cards.shop[4]?.kind==='wisp' || !!selectedComp && status.cards.shop.some(c=>c && highlightedCompUnits(selectedComp).includes(c.id)));
+    const hasContent = !!status.opponentVision?.rows.length || battles.snapshot().weightSource!=='uniform' || status.cards.augments.some(Boolean) || shopVisible && !!selectedComp && status.cards.shop.some(c=>c && highlightedCompUnits(selectedComp).includes(c.id));
     if (!bounds || !hasContent || ['error','stopped','waiting'].includes(status.phase)) { augmentWindow.hide(); return; }
     const prev = augmentWindow.getBounds();
     if (['x','y','width','height'].some(k => prev[k as keyof typeof prev] !== bounds[k as keyof typeof bounds])) augmentWindow.setBounds(bounds);
@@ -273,7 +274,7 @@ async function start() {
           await new Promise(resolve => setTimeout(resolve, 100));
           await fs.writeFile(path.join(smokeDir, 'tracker.png'), (await window!.webContents.capturePage()).toPNG());
           const trackerCheck = await window!.webContents.executeJavaScript(`({rows:document.querySelectorAll('[data-tracker-hero]').length,text:document.querySelector('[data-card-tracker]').textContent})`);
-          if (trackerCheck.rows !== 65 || !trackerCheck.text.includes('测试玩家#001 ×4')) throw new Error('记牌器星级合并或全英雄展示失败');
+          if (trackerCheck.rows !== shopCatalog.length || !trackerCheck.text.includes('测试玩家#001 ×4')) throw new Error('记牌器星级合并或全英雄展示失败');
           await showOverlay();
           let overlayReady = false;
           for (let i = 0; i < 30; i++) {
@@ -282,7 +283,7 @@ async function start() {
             if (overlayReady) break;
           }
           if (!overlayReady || !overlayWindow!.isAlwaysOnTop() || overlayWindow!.isVisible() !== !headlessSmoke) throw new Error('局内浮窗数据同步或置顶失败');
-          const availableId=reader.snapshot().cards.shop.find(c=>c?.known&&c.kind!=='wisp')!.id;
+          const availableId=reader.snapshot().cards.shop.find(c=>c?.known)!.id;
           await overlayWindow!.webContents.executeJavaScript(`Array.from(document.querySelectorAll('[data-overlay-unit]')).find(e=>e.dataset.overlayUnit===${JSON.stringify(availableId)}).click()`);
           for(let i=0;i<20;i++){if(await overlayWindow!.webContents.executeJavaScript(`!!document.querySelector('[data-current-shop-copy]')`))break;await new Promise(resolve=>setTimeout(resolve,50));}
           const directCopy=await overlayWindow!.webContents.executeJavaScript(`({text:document.querySelector('[data-overlay-budget]')?.textContent,overflow:document.documentElement.scrollWidth>innerWidth})`);
@@ -299,10 +300,10 @@ async function start() {
           await overlayWindow!.webContents.executeJavaScript(`new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)))`);
           await new Promise(resolve=>setTimeout(resolve,100));
           const futureCopy=await overlayWindow!.webContents.executeJavaScript(`({text:document.querySelector('[data-overlay-budget]')?.textContent,gold:document.querySelector('[data-overlay-budget] .gold-line b')?.textContent})`);
-          if(!futureCopy.text?.includes('平均刷新')||!futureCopy.gold?.includes('–')||futureCopy.text.includes('无需刷新'))throw Error('未来下一张的四至五英雄格范围未显示');
+          if(!futureCopy.text?.includes('平均刷新')||!futureCopy.gold||futureCopy.text.includes('无需刷新'))throw Error('未来下一张的刷牌预算未显示');
           await fs.writeFile(path.join(smokeDir,'future-roll-overlay.png'),(await overlayWindow!.webContents.capturePage(undefined,{stayHidden:true,stayAwake:true})).toPNG());
           await overlayWindow!.webContents.executeJavaScript(`document.querySelector('[aria-label="关闭英雄详情"]').click()`);
-          console.log('FUTURE_ROLL_RANGE_SMOKE_PASS');
+          console.log('FUTURE_ROLL_SMOKE_PASS');
           for(let i=0;i<40&&battles.snapshot().phase!=='ready';i++)await new Promise(resolve=>setTimeout(resolve,100));
           const forecast=battles.snapshot();
           if(forecast.phase!=='ready'||forecast.coverage!==1||forecast.winRate===null||forecast.opponents.length!==1)throw new Error('原生棋盘→本地模型→全场加权胜率失败：'+JSON.stringify(forecast));
@@ -318,10 +319,6 @@ async function start() {
           if (augmentCapture.toBitmap()[3] !== 0) throw new Error('海克斯叠加层背景不透明');
           await fs.writeFile(path.join(smokeDir, 'augment-overlay.png'), augmentCapture.toPNG());
           await fs.writeFile(path.join(smokeDir, 'overlay.png'), (await overlayWindow!.webContents.capturePage()).toPNG());
-          const wisp=await augmentWindow!.webContents.executeJavaScript(`({id:document.querySelector('[data-wisp-rating]')?.getAttribute('data-wisp-rating'),tier:document.querySelector('[data-wisp-rating] b')?.textContent})`);
-          if(wisp.tier!=='S')throw new Error('仙灵原生槽位到独立评级叠加失败');
-          await fs.writeFile(path.join(smokeDir,'wisp-smoke.json'),JSON.stringify(wisp,null,2));
-          console.log('WISP_SMOKE_PASS');
           await overlayWindow!.webContents.executeJavaScript(`window.tftDesktop.overlay('collapse')`);
           if (overlayWindow!.getSize()[1] !== 42) throw new Error('浮窗收起失败');
           await overlayWindow!.webContents.executeJavaScript(`window.tftDesktop.overlay('expand')`);

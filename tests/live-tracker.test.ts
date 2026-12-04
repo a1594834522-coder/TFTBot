@@ -6,12 +6,12 @@ import { currentPool, normalizeShopHero, shopCatalog, tierOdds } from '../src/ga
 import { createDesktopSession } from '../src/desktop/session';
 import type { DesktopBridge } from '../src/desktop/bridge';
 import type { ReaderStatus } from '../src/recognition/status';
-import live from './fixtures/native-scoreboard-s18.json';
+import live from './fixtures/native-scoreboard-s19.json';
 import {createSSRApp,h} from 'vue';
 import {renderToString} from 'vue/server-renderer';
 import TrackerPanel from '../src/desktop/TrackerPanel.vue';
 const packet = (key:string,value:unknown) => JSON.stringify({type:'info',category:'game_info',key,value:JSON.stringify(value)});
-describe('原版记牌协议与 S18 牌池',()=>{
+describe('原版记牌协议与 S19 牌池',()=>{
   it('真实八人快照经桌面控制器显示完整明细和金币预算，不再被滞后的本方 GEP 覆盖',async()=>{
     const bridge={storage:{getItem:async()=>'',setItem:async()=>{},removeItem:async()=>{}}} as unknown as DesktopBridge;
     const session=await createDesktopSession(bridge),r=createOriginalRecognition();
@@ -51,11 +51,11 @@ describe('原版记牌协议与 S18 牌池',()=>{
     const s=r.tracker().snapshot!;expect(s.players.find(p=>p.summoner==='甲')?.placements).toEqual([]);expect(s.players.find(p=>p.summoner==='乙')?.placements).toBeUndefined();
     r.accept(packet('tft_roster',[{summoner:'丙',health:100}]));expect(r.tracker().snapshot?.players[0].placements).toBeUndefined();
   });
-  it('65 个商店英雄，共享拉克丝形态牌池',()=>{
-    expect(shopCatalog).toHaveLength(65);
-    const rows=analyzePool({DA_Lux18_Base:3,DA_Lux18_Blackthorn:1},shopCatalog,{pool:currentPool,normalizeName:normalizeShopHero});
-    expect(rows.find(r=>r.champion==='DA_Lux18_Base')).toMatchObject({owned:4,remaining:5});
-    expect(rows.reduce((n,r)=>n+r.pool,0)).toBe(1227);
+  it('94 个商店英雄（含4个7费），共享萨勒芬妮形态牌池',()=>{
+    expect(shopCatalog).toHaveLength(94);expect(shopCatalog.filter(h=>h.cost===7)).toHaveLength(4);
+    const rows=analyzePool({DA_Seraphine19_Indie:3,TFT19_Seraphine:1},shopCatalog,{pool:currentPool,normalizeName:normalizeShopHero});
+    expect(rows.find(r=>r.champion==='DA_Seraphine19_Indie')).toMatchObject({owned:4,remaining:21});
+    expect(rows.reduce((n,r)=>n+r.pool,0)).toBe(15*30+18*25+16*18+22*10+23*9);
     for(let level=1;level<=11;level++)expect([1,2,3,4,5].reduce((n,c)=>n+tierOdds(level,c as 1),0)).toBeCloseTo(1);
   });
 });

@@ -45,6 +45,7 @@ export function encodeBattleBoard(board:BattleBoard,lookup:BattleLookups,prefix:
     inputs[base+'unit']=oneHot(encoding,lookup.unit_len);
     inputs[base+'role']=oneHot(lookup.unit_role_lookup[unit.id],lookup.role_len);
     inputs[base+'tier']=[unit.star/4];
+    // Matches MetaTFT: costs above 5 (S19 seven-costs) encode as 0.
     const cost=lookup.unit_costs[unit.id];inputs[base+'cost']=[cost!==undefined&&cost<=5?cost/5:0];
     const items=Array<number>(lookup.item_len).fill(0);
     for(const item of unit.items){

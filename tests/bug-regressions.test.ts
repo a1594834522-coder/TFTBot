@@ -30,12 +30,12 @@ describe('已确认业务错误的回归', () => {
     expect(threeStarWarnings(poolFor([8], [5]))).toEqual([]);
     expect(threeStarWarnings(poolFor([9]))).toEqual([]);
   });
-  it('S18 阵容中的每个英雄都能在同赛季目录中解析', () => {
-    expect(dataset.supportSets).toContain(18);
-    expect(dataset.charactersOf(18)).toHaveLength(74);
-    expect(metatftComps(18)).toHaveLength(60);
-    for (const comp of allComps({ set: 18 })) for (const unit of comp.units) {
-      expect(dataset.character(18, unit.character_id), unit.character_id).toBeDefined();
+  it('S19 阵容中的每个英雄都能在同赛季目录中解析', () => {
+    expect(dataset.supportSets).toEqual([19]);
+    expect(dataset.charactersOf(19)).toHaveLength(94);
+    expect(metatftComps(19).length).toBeGreaterThan(0);
+    for (const comp of allComps({ set: 19 })) for (const unit of comp.units) {
+      expect(dataset.character(19, unit.character_id), unit.character_id).toBeDefined();
     }
   });
   it('我方按原始 localplayer 标记识别，不依赖血量或排序', () => {
@@ -65,15 +65,15 @@ describe('已确认业务错误的回归', () => {
   });
   it('保留同名独立棋子的棋盘、备战席坐标、星级与装备', async () => {
     const snap = buildSnapshot([{ summoner: 'Me', health: 100, is_locale: true }], [{ summoner: 'Me', champions: [
-      { name: 'DA_18_Caitlyn', level: 1, position: 5, item_1: 'DA_Component_BFSword' },
-      { name: 'DA_18_Caitlyn', level: 2, position: 28, item_1: 'DA_Component_RecurveBow' },
+      { name: 'DA_Ashe19', level: 1, position: 5, item_1: 'DA_Component_BFSword' },
+      { name: 'DA_Ashe19', level: 2, position: 28, item_1: 'DA_Component_RecurveBow' },
     ] }]);
     const ctrl = createTrickController({ core: { snapshot: () => snap, onGame: () => () => {} } });
     ctrl.apply(snap);
     expect(snap.players[0].champions).toHaveLength(1);
     const html = await renderToString(createSSRApp({ render: () => h(TrickPage, { controller: ctrl }) }));
-    expect(html).toContain('data-slot="5" data-character-id="DA_18_Caitlyn" data-level="1"');
-    expect(html).toContain('data-slot="28" data-character-id="DA_18_Caitlyn" data-level="2"');
+    expect(html).toContain('data-slot="5" data-character-id="DA_Ashe19" data-level="1"');
+    expect(html).toContain('data-slot="28" data-character-id="DA_Ashe19" data-level="2"');
     ctrl.dispose();
   });
   it('出局玩家的副本回池，不再占用公共牌池', () => {

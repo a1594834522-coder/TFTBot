@@ -5,7 +5,7 @@ import CompsPanel from '../src/ui/CompsPanel.vue';
 import { metatftComps } from '../src/game/comps-sources';
 import { parseDetails } from '../src/game/metatft-comps';
 
-const live = metatftComps(18);
+const live = metatftComps(19);
 
 describe('MetaTFT proComps / early_options', () => {
   it('parseDetails 解析作者阵容（按 distance 升序，取前几条）', () => {
@@ -50,8 +50,8 @@ describe('MetaTFT proComps / early_options', () => {
   it('快照里多数阵容带这两项', () => {
     const withPro = live.filter((c) => c.details?.proComps?.length).length;
     const withEarly = live.filter((c) => c.details?.earlyOptions?.length).length;
-    expect(withPro).toBeGreaterThan(20);
-    expect(withEarly).toBe(60);
+    expect(withPro).toBeGreaterThan(live.length / 2);
+    expect(withEarly).toBe(live.length);
   });
 
   it('CompsPanel 渲染开局分支与作者阵容', async () => {

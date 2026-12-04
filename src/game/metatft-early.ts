@@ -58,7 +58,7 @@ export function parseEarlyOverview(input: unknown, limit = 200): EarlyStage[] {
     const stage = Number(m[1]);
     const boards = (Array.isArray(val?.comps) ? val.comps : [])
       .map((c: any) => {
-        // 线上 name 是逗号分隔的棋子名（如 `TFT18_Akali,TFT18_Camille`）；单棋子也算
+        // 线上 name 是逗号分隔的棋子名（如 `DA_Galio19,DA_Jhin19`）；单棋子也算
         const rawUnits: unknown[] =
           typeof c?.name === 'string' && c.name.trim()
             ? c.name.split(',').map((s: string) => s.trim())

@@ -34,53 +34,53 @@ import { createApp, h, CharacterHover, ItemHover, TraitHover, TftBoard, CardTrac
 
 // 假一局数据：棋盘 5 个棋子 + 备战席 2 个 + 记牌器 3 行
 const champions = [
-  { character_id: 'DA_18_Caitlyn', position: 0, level: 2, items: ['DA_Component_BFSword', 'DA_InfinityEdge'] },
-  { character_id: 'DA_18_Ahri', position: 1, level: 2 },
-  { character_id: 'DA_18_Caitlyn', position: 3, level: 3 },
-  { character_id: 'DA_18_Ahri', position: 7, level: 1 },
-  { character_id: 'DA_18_Caitlyn', position: 10, level: 1 },
-  { character_id: 'DA_18_Ahri', position: 28, level: 2 },
-  { character_id: 'DA_18_Caitlyn', position: 33, level: 1 },
+  { character_id: 'DA_Ashe19', position: 0, level: 2, items: ['DA_Component_BFSword', 'DA_InfinityEdge'] },
+  { character_id: 'DA_19_Ahri', position: 1, level: 2 },
+  { character_id: 'DA_Ashe19', position: 3, level: 3 },
+  { character_id: 'DA_19_Ahri', position: 7, level: 1 },
+  { character_id: 'DA_Ashe19', position: 10, level: 1 },
+  { character_id: 'DA_19_Ahri', position: 28, level: 2 },
+  { character_id: 'DA_Ashe19', position: 33, level: 1 },
 ];
 const tracker = [
-  { champion: 'DA_18_Caitlyn', cost: 2, owned: 9, remaining: 3 },
-  { champion: 'DA_18_Ahri', cost: 1, owned: 6, remaining: 1 },
-  { champion: 'DA_18_Teemo', cost: 4, owned: 2, remaining: 8 },
+  { champion: 'DA_Ashe19', cost: 2, owned: 9, remaining: 3 },
+  { champion: 'DA_19_Ahri', cost: 1, owned: 6, remaining: 1 },
+  { champion: 'DA_Lulu19', cost: 4, owned: 2, remaining: 8 },
 ];
 
 // ---- 整页：trick 窗口（用假快照驱动控制器）----
 const snapshot = {
   alive: 3,
-  ownedByName: { DA_18_Caitlyn: 12, DA_18_Ahri: 6, 'DA_18_Teemo': 2 },
+  ownedByName: { DA_Ashe19: 12, DA_19_Ahri: 6, 'DA_Lulu19': 2 },
   players: [
-    { summoner: 'Me', tagLine: '111', name: 'Me#111', health: 72, index: 0, champions: [{ name: 'DA_18_Caitlyn', copies: 9, levels: [3], items: ['DA_Component_BFSword'] }, { name: 'DA_18_Ahri', copies: 3, levels: [2], items: [] }] },
-    { summoner: 'Foe', tagLine: '222', name: 'Foe#222', health: 40, index: 1, champions: [{ name: 'DA_18_Caitlyn', copies: 3, levels: [2], items: [] }] },
+    { summoner: 'Me', tagLine: '111', name: 'Me#111', health: 72, index: 0, champions: [{ name: 'DA_Ashe19', copies: 9, levels: [3], items: ['DA_Component_BFSword'] }, { name: 'DA_19_Ahri', copies: 3, levels: [2], items: [] }] },
+    { summoner: 'Foe', tagLine: '222', name: 'Foe#222', health: 40, index: 1, champions: [{ name: 'DA_Ashe19', copies: 3, levels: [2], items: [] }] },
     { summoner: 'Out', tagLine: '333', name: 'Out#333', health: 0, index: 2, champions: [] },
   ],
 };
 const catalog = [
-  { character_id: 'DA_18_Caitlyn', cost: 2 },
-  { character_id: 'DA_18_Ahri', cost: 1 },
-  { character_id: 'DA_18_Teemo', cost: 4 },
+  { character_id: 'DA_Ashe19', cost: 2 },
+  { character_id: 'DA_19_Ahri', cost: 1 },
+  { character_id: 'DA_Lulu19', cost: 4 },
 ];
 const fakeCore = { snapshot: () => snapshot, onGame: () => () => {} };
 const ctrl = createTrickController({ core: fakeCore, catalog, costs: [1, 2, 4], meName: 'Me#111' });
 ctrl.apply(snapshot, 'players_info');
-ctrl.select('DA_18_Caitlyn');
-createApp({ render: () => h(TrickPage, { controller: ctrl, set: 18 }) }).mount('#page');
+ctrl.select('DA_Ashe19');
+createApp({ render: () => h(TrickPage, { controller: ctrl, set: 19 }) }).mount('#page');
 
 const app = createApp({
   render: () => h('div', { class: 'col' }, [
-    h(TftBoard, { champions, highlightIds: ['DA_18_Caitlyn'] }),
+    h(TftBoard, { champions, highlightIds: ['DA_Ashe19'] }),
     h(CardTrackerStrip, { rows: tracker }),
     h('div', { class: 'row' }, [
       h('div', { class: 'col' }, [
-        h(CharacterHover, { characterId: 'DA_18_Caitlyn', set: 18, level: 2, items: ['DA_Component_BFSword', 'DA_InfinityEdge'] }),
-        h(CharacterHover, { characterId: 'DA_18_Caitlyn', set: 18, compact: true }),
+        h(CharacterHover, { characterId: 'DA_Ashe19', set: 19, level: 2, items: ['DA_Component_BFSword', 'DA_InfinityEdge'] }),
+        h(CharacterHover, { characterId: 'DA_Ashe19', set: 19, compact: true }),
       ]),
       h('div', { class: 'col' }, [
         h(ItemHover, { itemId: 'DA_Component_BFSword' }),
-        h(TraitHover, { traitId: 'DA_18_Inferno', count: 3 }),
+        h(TraitHover, { traitId: 'DA_Jazz19', count: 3 }),
       ]),
     ]),
   ]),
@@ -103,9 +103,9 @@ setTimeout(() => {
     ['整页落子数', filled(page) === 2],
     ['整页玩家数', page.querySelector('[data-player-count]')?.getAttribute('data-player-count') === '3'],
     ['整页记牌器', q(page, '[data-champion]').length === 3],
-    ['整页悬浮卡', !!page.querySelector('.ch') && text(page).includes('凯特琳')],
+    ['整页悬浮卡', !!page.querySelector('.ch') && text(page).includes('艾希')],
     // ---- 组件层 ----
-    ['角色名', text(appEl).includes('凯特琳')],
+    ['角色名', text(appEl).includes('艾希')],
     ['费用', text(appEl).includes('2费')],
     ['羁绊名', q(appEl, '[data-trait-id]').length > 0],
     ['装备名', text(appEl).includes('暴风大剑')],
@@ -115,7 +115,7 @@ setTimeout(() => {
     ['组件落子数', filled(appEl) === 7],
     ['棋盘高亮', q(appEl, '.slot.highlight').length > 0],
     ['记牌器行数', q(appEl, '[data-champion]').length === 3],
-    ['记牌器排序', q(appEl, '[data-champion]')[0]?.getAttribute('data-champion') === 'DA_18_Ahri'],
+    ['记牌器排序', q(appEl, '[data-champion]')[0]?.getAttribute('data-champion') === 'DA_19_Ahri'],
   ];
   const ok = checks.every(([, v]) => v);
   document.title = (ok ? 'PASS ' : 'FAIL ') + 'tftbot-ui ' + UI_VERSION;

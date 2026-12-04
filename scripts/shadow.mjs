@@ -2,8 +2,8 @@
 /**
  * shadow.mjs —— 重写回归：同一段录像喂给 TS 版，和"基准输出"逐字段比对。
  *
- *   node scripts/shadow.mjs tests/fixtures/round.jsonl --set 18 --golden tests/fixtures/round.golden.json
- *   node scripts/shadow.mjs <record.jsonl> --set 18 --golden <path> --update   # 首次生成/有意更新
+ *   node scripts/shadow.mjs tests/fixtures/round.jsonl --set 19 --golden tests/fixtures/round.golden.json
+ *   node scripts/shadow.mjs <record.jsonl> --set 19 --golden <path> --update   # 首次生成/有意更新
  *
  * 基准可以是：
  *   - 本实现 App 录下来的期望输出（人工/脚本导出成同结构 JSON）
@@ -34,7 +34,7 @@ const update = args.includes('--update');
 const json = args.includes('--json');
 
 if (!file) {
-  console.error('用法: node scripts/shadow.mjs <record.jsonl> [--set 18] [--golden path] [--update] [--json]');
+  console.error('用法: node scripts/shadow.mjs <record.jsonl> [--set 19] [--golden path] [--update] [--json]');
   process.exit(2);
 }
 

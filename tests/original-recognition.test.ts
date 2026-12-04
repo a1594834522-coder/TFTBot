@@ -18,10 +18,12 @@ describe('原版原生识别协议的 TS 接入', () => {
     const reader = createOriginalRecognition(); reader.accept(packet('tft_augments', choices));
     expect(reader.view().augmentsReady).toBe(true);
     expect(reader.view().augments.map(c => c?.rating)).toEqual(bundledAugmentTiers.augments.slice(0, 3).map(a => a.rating));
-    expect(reader.view().augments.every(c => /[\u3400-\u9fff]/.test(c!.name))).toBe(true);
+    // Official Chinese names can be Latin (e.g. “Drop II”); require the localized name, never a raw ID.
+    expect(reader.view().augments.map(c => c?.name)).toEqual(bundledAugmentTiers.augments.slice(0, 3).map(a => a.name));
+    expect(reader.view().augments.every(c => c!.name && !/^(?:DA_|TFT)/.test(c!.name) && c!.name !== '名称待更新')).toBe(true);
   });
   it('未识别 ID、历史英雄和不完整槽位不能被当作可决策状态', () => {
-    const reader = createOriginalRecognition(); reader.accept(packet('tft_shop', [{ name: 'TFT16_Tristana' }, ...heroes.slice(1)]));
+    const reader = createOriginalRecognition(); reader.accept(packet('tft_shop', [{ name: 'TFT18_Tristana' }, ...heroes.slice(1)]));
     expect(reader.view().shopReady).toBe(false);
     expect(reader.view().shop[0]).toMatchObject({ known: false, name: '未识别英雄' });
     reader.accept(packet('tft_augments', { ...choices, augment_2: { name: 'unknown' } }));

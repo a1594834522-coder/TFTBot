@@ -77,9 +77,9 @@ window.__emit = (key, value) => listeners.forEach((cb) => cb({}, { key, value: t
 // 预置设置：记牌器/预警/高亮都打开（默认是关的，正好用来验证门控）
 store.set('tftbot:settings:demo', JSON.stringify({ showCardTracker: true, showWarning: true, chessHighlight: true, compsSource: 'metatft' }));
 
-const handle = await boot({ cube, window: 'trick', el: '#app', initialSet: 18, getOwner: () => 'demo', shadow: true });
-const trackerHandle = await boot({ cube, window: 'tracker', el: '#app2', initialSet: 18, getOwner: () => 'demo' });
-const charHandle = await boot({ cube, window: 'characterwin', el: '#app3', initialSet: 18, characterId: 'DA_18_Caitlyn', getOwner: () => 'demo' });
+const handle = await boot({ cube, window: 'trick', el: '#app', initialSet: 19, getOwner: () => 'demo', shadow: true });
+const trackerHandle = await boot({ cube, window: 'tracker', el: '#app2', initialSet: 19, getOwner: () => 'demo' });
+const charHandle = await boot({ cube, window: 'characterwin', el: '#app3', initialSet: 19, characterId: 'DA_Ashe19', getOwner: () => 'demo' });
 const settingsHandle = await boot({ cube, window: 'settings', el: '#app4', getOwner: () => 'demo' });
 
 // 喂一局：roster + players_info（三个页面共享同一条事件流）
@@ -89,8 +89,8 @@ window.__emit('tft_roster', [
   { summoner: 'Out', tag_line: '333', health: 0, index: 2 },
 ]);
 window.__emit('players_info', [
-  { summoner: 'Me', tag_line: '111', champions: [{ name: 'DA_18_Caitlyn', level: 3 }, { name: 'DA_18_Ahri', level: 2 }] },
-  { summoner: 'Foe', tag_line: '222', champions: [{ name: 'DA_18_Caitlyn', level: 2 }] },
+  { summoner: 'Me', tag_line: '111', champions: [{ name: 'DA_Ashe19', level: 3 }, { name: 'DA_19_Ahri', level: 2 }] },
+  { summoner: 'Foe', tag_line: '222', champions: [{ name: 'DA_Ashe19', level: 2 }] },
   { summoner: 'Out', tag_line: '333', champions: [] },
 ]);
 
@@ -125,7 +125,7 @@ setTimeout(async () => {
     ['tracker 阵容详情羁绊', !!document.querySelector('#app2 [data-section="synergy"]')],
     ['tracker 详情小棋盘', q('#app2 [data-detail] [data-slot]').length === 37],
     ['tracker 赛季切换', q('#app2 [data-set]').length >= 2],
-    ['tracker 当前赛季', document.querySelector('#app2 [data-current]')?.getAttribute('data-current') === '18'],
+    ['tracker 当前赛季', document.querySelector('#app2 [data-current]')?.getAttribute('data-current') === '19'],
     ['tracker 段位徽标', !!document.querySelector('#app2 [data-tier]')],
     ['tracker MetaTFT 标记', !!document.querySelector('#app2 [data-metatft-count]')],
     ['tracker 升级节奏', !!document.querySelector('#app2 [data-section="levels"]')],
@@ -134,7 +134,7 @@ setTimeout(async () => {
     ['tracker 开局分支', !!document.querySelector('#app2 [data-section="early-options"]')],
     ['tracker 作者阵容', !!document.querySelector('#app2 [data-section="pro-comps"]')],
     // characterwin 页
-    ['character 渲染', document.querySelector('#app3 [data-character-id="DA_18_Caitlyn"]') !== null],
+    ['character 渲染', document.querySelector('#app3 [data-character-id="DA_Ashe19"]') !== null],
     ['character 属性', q('#app3 [data-stat]').length >= 5],
     ['character 相关阵容', Number(document.querySelector('#app3 [data-comps]')?.getAttribute('data-comps') ?? 0) > 0],
     ['character 单卡表现或阵容', !!document.querySelector('#app3 [data-section="unit-stats"]') || !!document.querySelector('#app3 [data-section="comps"]')],

@@ -3,7 +3,7 @@
  * 赛季切换器 —— 受控芯片组（`currentSet` + `emit('change')`）。
  *
  * 本实现是在主窗口里一组小按钮；这里做成通用组件，
- * 数据来自 `supportSets`（lean 的 dataset 里就有 16/17/18）。
+ * 数据来自 `supportSets`（当前只发布最新赛季，dataset 里只有一个赛季）。
  */
 import { computed } from 'vue';
 

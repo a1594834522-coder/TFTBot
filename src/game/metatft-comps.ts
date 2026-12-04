@@ -9,6 +9,7 @@
  */
 import type { OfficialComp, CompUnit, CompSynergy } from './comps-data';
 import { chineseName } from './names';
+import { CURRENT_SET } from './current-season';
 import type { ClusterName, CompOptionEntry, CompOptionsResponse, CompDetailsResponse } from '../core/metatft';
 
 export interface MetatftComp extends OfficialComp {
@@ -101,8 +102,8 @@ const asArray = (v: unknown): unknown[] => (Array.isArray(v) ? v : []);
 
 /**
  * 线上实测：`units_list` / `traits_list` 是 `&` 分隔的字符串
- *   "DA_18_Cassiopeia&DA_18_Ornn&DA_Fiddlesticks18"
- *   "DA_18_Defender_3&DA_18_Rival_1"        ← 羁绊把 count 拼在 id 末尾
+ *   "DA_19_Ahri&DA_Galio19&DA_Seraphine19_Indie"
+ *   "DA_Jazz19_3&DA_Frontman19_2"           ← 羁绊把 count 拼在 id 末尾
  * 也兼容数组/对象写法（早期抓包与测试夹具）。
  */
 export function splitList(v: unknown): unknown[] {
@@ -110,7 +111,7 @@ export function splitList(v: unknown): unknown[] {
   return asArray(v);
 }
 
-/** 从各种写法里取字符串 id：'TFT18_Ahri' / {unit:'Ahri'} / {apiName:'TFT18_Ahri'} */
+/** 从各种写法里取字符串 id：'DA_Galio19' / {unit:'Ahri'} / {apiName:'DA_19_Ahri'} */
 export function pickId(v: unknown, set: number): string | null {
   if (typeof v === 'string' && v.trim()) return normalizeUnitId(v.trim(), set);
   if (v && typeof v === 'object') {
@@ -123,19 +124,10 @@ export function pickId(v: unknown, set: number): string | null {
   return null;
 }
 
-/** MetaTFT 有时给不带前缀的名字（'Ahri'），补成我们数据集的 `TFT18_Ahri` */
+/** MetaTFT 有时给不带前缀的名字（'Ahri'），补成 `TFT<赛季>_Ahri` */
 export function normalizeUnitId(id: string, set: number): string {
   if (/^TFT\d+_/.test(id) || /^DA_/.test(id)) return id;
   return `TFT${set}_${id}`;
-}
-
-export function setOfUnits(units: CompUnit[], fallback = 18): number {
-  for (const u of units) {
-    const m = /^TFT(\d+)_/.exec(u.character_id);
-    if (m) return Number(m[1]);
-  }
-  const da = units.find((u) => /^DA_/.test(u.character_id));
-  return da ? 18 : fallback;
 }
 
 /** 从 traits_list 抽 {id,count}；`X_3` 形式取末尾数字，缺省 1 */
@@ -217,11 +209,10 @@ export function assignTiers(comps: MetatftComp[]): MetatftComp[] {
   return comps;
 }
 
-/** `DA_18_ElderDragon` / `TFT18_Ahri` → 可读名（数据集里查不到时的兜底） */
+/** `DA_19_Ahri` / `DA_Galio19` / `TFT19_Elise` → 可读名（数据集里查不到时的兜底） */
 export function prettifyId(id: string): string {
   const bare = id
-    .replace(/^DA_18_/, '')
-    .replace(/^DA_/, '')
+    .replace(/^DA_(?:\d+_)?/, '')
     .replace(/^TFT\d+_/, '')
     .replace(/(\d+)$/, '');
   return bare
@@ -298,7 +289,7 @@ export function parseDetails(raw: CompDetailsResponse['results'] | undefined, li
   const builds = asArray(raw.builds)
     .map((b: any) => {
       const items = splitList(b?.buildName ?? b?.build ?? b?.items)
-        .map((x) => (typeof x === 'string' ? x : pickId(x, 18)))
+        .map((x) => (typeof x === 'string' ? x : pickId(x, CURRENT_SET)))
         .filter((x): x is string => !!x);
       return { items, unit: typeof b?.unit === 'string' ? b.unit : undefined, count: Number(b?.count), avg: Number(b?.avg) };
     })
@@ -433,7 +424,7 @@ export function entryToComp(clusterId: number, compId: string, buckets: unknown,
     return cc > bc ? cur : best;
   }, all[0]) ?? {}) as Record<string, unknown>;
 
-  const set = opts.set ?? (Number(entry.set) || 18);
+  const set = opts.set ?? CURRENT_SET;
   const units = parseUnits(entry.units_list ?? entry.units, set);
   const synergy = parseTraits(entry.traits_list ?? entry.traits, set);
   if (!units.length) return null;
@@ -495,13 +486,7 @@ export function compsFromOptions(
   return out.sort((a, b) => (a.tier ?? 99) - (b.tier ?? 99) || (a.avgPlace ?? 9) - (b.avgPlace ?? 9));
 }
 
-/** 快照文件 → 按赛季索引 */
-export function groupBySet(comps: MetatftComp[], fallbackSet = 18): Record<string, MetatftComp[]> {
-  const out: Record<string, MetatftComp[]> = {};
-  for (const c of comps) {
-    const set = setOfUnits(c.units, fallbackSet);
-    (out[String(set)] ??= []).push(c);
-  }
-  for (const k of Object.keys(out)) out[k].sort((a, b) => (a.tier ?? 99) - (b.tier ?? 99));
-  return out;
+/** 快照文件 → 按赛季索引（同一时间只有一个赛季） */
+export function groupBySet(comps: MetatftComp[], set = CURRENT_SET): Record<string, MetatftComp[]> {
+  return { [String(set)]: [...comps].sort((a, b) => (a.tier ?? 99) - (b.tier ?? 99)) };
 }

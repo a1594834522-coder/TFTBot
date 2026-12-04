@@ -7,7 +7,7 @@ import type { TrickCorePort } from '../src/windows/trick/controller';
 import { buildSnapshot } from '../src/game/roster';
 import { dataset } from '../src/game/tft-data';
 
-const catalog = dataset.charactersOf(18).map((c) => ({ character_id: c.character_id, display_name: c.display_name, cost: c.cost }));
+const catalog = dataset.charactersOf(19).map((c) => ({ character_id: c.character_id, display_name: c.display_name, cost: c.cost }));
 
 function coreWithSnapshot(snap: any): TrickCorePort {
   return { snapshot: () => snap, onGame: () => () => {} };
@@ -19,8 +19,8 @@ const snap = buildSnapshot(
     { summoner: 'Foe', tag_line: '2', health: 40, index: 1 },
   ],
   [
-    { summoner: 'Me', tag_line: '1', champions: [{ name: 'DA_18_Caitlyn', level: 3 }, { name: 'DA_18_Ahri', level: 2 }] },
-    { summoner: 'Foe', tag_line: '2', champions: [{ name: 'DA_18_Caitlyn', level: 1 }] },
+    { summoner: 'Me', tag_line: '1', champions: [{ name: 'DA_Ashe19', level: 3 }, { name: 'DA_19_Ahri', level: 2 }] },
+    { summoner: 'Foe', tag_line: '2', champions: [{ name: 'DA_Ashe19', level: 1 }] },
   ],
 );
 
@@ -39,9 +39,9 @@ describe('trick 页面（SSR）', () => {
     expect(html).toContain('tft_roster');
     // 棋盘 37 格 + 我方 2 只棋子
     expect((html.match(/data-slot="/g) ?? []).length).toBe(37);
-    expect(html).toContain('凯特琳');
+    expect(html).toContain('艾希');
     // 记牌器（costs 含 1/2 费 → Tristana 在列）
-    expect(html).toContain('data-champion="DA_18_Caitlyn"');
+    expect(html).toContain('data-champion="DA_Ashe19"');
     // 玩家列表
     expect(html).toContain('data-player-count="2"');
     expect(html).toContain('data-health="60"');
@@ -60,9 +60,9 @@ describe('trick 页面（SSR）', () => {
   it('选中棋子后渲染悬浮卡', async () => {
     const ctrl = createTrickController({ core: coreWithSnapshot(snap), catalog });
     ctrl.apply(snap, 'players_info');
-    ctrl.select('DA_18_Caitlyn');
-    const html = await renderPage(ctrl, { set: 18 });
-    expect(html).toContain('data-character-id="DA_18_Caitlyn"');
+    ctrl.select('DA_Ashe19');
+    const html = await renderPage(ctrl, { set: 19 });
+    expect(html).toContain('data-character-id="DA_Ashe19"');
     expect(html).toContain('2费');
     ctrl.dispose();
   });
@@ -71,7 +71,7 @@ describe('trick 页面（SSR）', () => {
     // 构造只差 1 张的局面：全场已拿 8 张 Tristana（3★=9 张里的 8 张）
     const near = buildSnapshot(
       [{ summoner: 'Me', tag_line: '1', health: 50, index: 0 }],
-      [{ summoner: 'Me', tag_line: '1', champions: [{ name: 'DA_18_Caitlyn', level: 2 }, { name: 'DA_18_Caitlyn', level: 2 }, { name: 'DA_18_Caitlyn', level: 1 }, { name: 'DA_18_Caitlyn', level: 1 }] }],
+      [{ summoner: 'Me', tag_line: '1', champions: [{ name: 'DA_Ashe19', level: 2 }, { name: 'DA_Ashe19', level: 2 }, { name: 'DA_Ashe19', level: 1 }, { name: 'DA_Ashe19', level: 1 }] }],
     );
     const ctrl = createTrickController({ core: coreWithSnapshot(near), catalog, costs: [1, 2] });
     ctrl.apply(near, 'players_info');

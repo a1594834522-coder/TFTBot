@@ -77,7 +77,7 @@ describe('boot 集成：开启 shadow 会录到事件', () => {
     expect(handle.shadow).not.toBeNull();
 
     f.emit('tft_roster', JSON.stringify([{ summoner: 'Me', tag_line: '1', health: 42 }]));
-    f.emit('players_info', JSON.stringify([{ summoner: 'Me', tag_line: '1', champions: [{ name: 'DA_18_Caitlyn', level: 2 }] }]));
+    f.emit('players_info', JSON.stringify([{ summoner: 'Me', tag_line: '1', champions: [{ name: 'DA_Ashe19', level: 2 }] }]));
 
     const dump = handle.shadow!.dump();
     const keys = parseShadowDump(dump).map((e) => e.key);

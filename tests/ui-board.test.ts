@@ -9,7 +9,7 @@ async function render(comp: any, props: Record<string, any>): Promise<string> {
   return renderToString(app);
 }
 
-const CH = 'DA_18_Caitlyn';
+const CH = 'DA_Ashe19';
 
 describe('UI：棋盘格 BoardSlot', () => {
   it('有棋子时渲染图标/名字/星级/装备点', async () => {
@@ -17,7 +17,7 @@ describe('UI：棋盘格 BoardSlot', () => {
     expect(html).toContain('slot');
     expect(html).toContain('data-slot="5"');
     expect(html).toContain(`data-character-id="${CH}"`);
-    expect(html).toContain('凯特琳');
+    expect(html).toContain('艾希');
     expect(html).toContain('★★★');
     expect((html.match(/class="dot"/g) ?? []).length).toBe(2);
   });
@@ -39,9 +39,9 @@ describe('UI：棋盘格 BoardSlot', () => {
 describe('UI：TftBoard 棋盘', () => {
   const champions = [
     { character_id: CH, position: 0, level: 2 },
-    { character_id: 'DA_18_Ahri', position: 7, level: 1 },
-    { character_id: 'DA_18_Caitlyn', position: 3, level: 1 },
-    { character_id: 'DA_18_Ahri', position: 28, level: 2 },
+    { character_id: 'DA_19_Ahri', position: 7, level: 1 },
+    { character_id: 'DA_Ashe19', position: 3, level: 1 },
+    { character_id: 'DA_19_Ahri', position: 28, level: 2 },
   ];
 
   it('渲染 28 个棋盘格 + 9 个备战席格', async () => {
@@ -55,9 +55,9 @@ describe('UI：TftBoard 棋盘', () => {
     const html = await render(TftBoard, { champions });
     expect(html).toContain('data-slot="0" data-character-id="' + CH + '"');
     expect(html).toContain('data-slot="3" data-character-id="' + CH + '"');
-    expect(html).toContain('data-slot="7" data-character-id="DA_18_Ahri"');
+    expect(html).toContain('data-slot="7" data-character-id="DA_19_Ahri"');
     // 备战席（28）是 Garen 2 星
-    expect(html).toContain('data-slot="28" data-character-id="DA_18_Ahri"');
+    expect(html).toContain('data-slot="28" data-character-id="DA_19_Ahri"');
     // 关键回归：37 格里只有 4 个真的落子（3 个棋盘 + 1 个备战席）
     const filled = [...html.matchAll(/data-slot="(\d+)"[^>]*data-character-id="([^"]+)"/g)];
     expect(filled.length).toBe(4);
@@ -68,17 +68,17 @@ describe('UI：TftBoard 棋盘', () => {
   it('position 冲突时第二只按顺序落到空格，不丢棋子', async () => {
     const clash = [
       { character_id: CH, position: 0 },
-      { character_id: 'DA_18_Ahri', position: 0 },
+      { character_id: 'DA_19_Ahri', position: 0 },
     ];
     const html = await render(TftBoard, { champions: clash });
     const filled = [...html.matchAll(/data-slot="(\d+)"[^>]*data-character-id="([^"]+)"/g)];
     expect(filled.length).toBe(2);
-    expect(filled.map((m) => m[2]).sort()).toEqual(['DA_18_Ahri', CH]);
+    expect(filled.map((m) => m[2]).sort()).toEqual(['DA_19_Ahri', CH]);
   });
 
   it('超出棋盘/无 position 的棋子会被顺序填补', async () => {
     const html = await render(TftBoard, { champions: [{ character_id: CH }, { character_id: CH, position: 99 }] });
-    const filled = [...html.matchAll(/data-character-id="(DA_18_Caitlyn)"/g)].length;
+    const filled = [...html.matchAll(/data-character-id="(DA_Ashe19)"/g)].length;
     expect(filled).toBe(2);
   });
 
@@ -91,25 +91,25 @@ describe('UI：TftBoard 棋盘', () => {
   });
 
   it('highlightIds 会传到对应格', async () => {
-    const html = await render(TftBoard, { champions, highlightIds: ['DA_18_Ahri'] });
+    const html = await render(TftBoard, { champions, highlightIds: ['DA_19_Ahri'] });
     expect(html).toContain('highlight');
   });
 });
 
 describe('UI：CardTrackerStrip 记牌器', () => {
   const rows = [
-    { champion: 'DA_18_Caitlyn', cost: 2, owned: 9, remaining: 3 },
-    { champion: 'DA_18_Ahri', cost: 1, owned: 6, remaining: 1 },
+    { champion: 'DA_Ashe19', cost: 2, owned: 9, remaining: 3 },
+    { champion: 'DA_19_Ahri', cost: 1, owned: 6, remaining: 1 },
     { champion: 'TFT17_Teemo', cost: 4, owned: 2, remaining: 8 },
   ];
 
   it('按剩余升序渲染，并显示中文名', async () => {
     const html = await render(CardTrackerStrip, { rows });
     const order = [...html.matchAll(/data-champion="([^"]+)"/g)].map((m) => m[1]);
-    expect(order[0]).toBe('DA_18_Ahri'); // 剩 1
-    expect(order[1]).toBe('DA_18_Caitlyn'); // 剩 3
+    expect(order[0]).toBe('DA_19_Ahri'); // 剩 1
+    expect(order[1]).toBe('DA_Ashe19'); // 剩 3
     expect(html).toContain('data-remaining="1"');
-    expect(html).toContain('凯特琳');
+    expect(html).toContain('艾希');
   });
 
   it('limit 生效；空数据显示占位文案', async () => {
@@ -122,7 +122,7 @@ describe('UI：CardTrackerStrip 记牌器', () => {
   it('costs 过滤', async () => {
     const html = await render(CardTrackerStrip, { rows, costs: [4] });
     expect(html).toContain('data-champion="TFT17_Teemo"');
-    expect(html).not.toContain('data-champion="DA_18_Ahri"');
+    expect(html).not.toContain('data-champion="DA_19_Ahri"');
   });
 });
 

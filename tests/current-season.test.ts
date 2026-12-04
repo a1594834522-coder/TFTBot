@@ -23,11 +23,15 @@ describe('最新赛季与中文数据约束', () => {
   it('当前英雄、装备、羁绊、海克斯、三个源的阵容名称全部有中文', () => {
     const labels = [...dataset.characters, ...dataset.items, ...dataset.traits, ...dataset.augments].map(e => e.display_name);
     labels.push(...allComps({ set: CURRENT_SET }).map(c => c.name), ...bundledAugmentTiers.augments.map(a => a.name));
-    expect(labels.every(name => !!name && /[\u3400-\u9fff]/.test(name))).toBe(true);
+    // 官方中文名里有少量拉丁写法（EMO、K/DA、R&B、Drop II），其余都应是中文。
+    const latin = new Set(['EMO', 'K/DA', 'R&B', 'Drop', 'Drop II']);
+    expect(labels.every(name => !!name && (/[\u3400-\u9fff]/.test(name) || latin.has(name)))).toBe(true);
     expect(labels.some(name => /(?:DA_|TFT\d+_)/.test(name!))).toBe(false);
-    expect(bundledAugmentTiers.augments.some(a => a.name === '名称待更新')).toBe(false);
+    // 定义表里有的海克斯都必须有名字；评级表里多出、定义表尚未收录的 ID 才显示“名称待更新”。
+    const known = new Set(dataset.augments.map(a => a.augment_id));
+    expect(bundledAugmentTiers.augments.filter(a => a.name === '名称待更新').every(a => !known.has(a.id))).toBe(true);
     expect(displayName('DA_InfinityEdge')).toBe('无尽之刃');
-    expect(displayName('DA_Amumu18')).toBe('阿木木');
+    expect(displayName('DA_Amumu19')).toBe('阿木木');
     expect(displayName('unknown')).toBe('名称待更新');
     expect(DEFAULT_SETTINGS.compsSource).toBe('metatft');
   });

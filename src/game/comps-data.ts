@@ -5,7 +5,7 @@
  *   分组 { title: '官网阵容' | 'blitz', comps: [...] }
  *   阵容 { id, name, units[{character_id, level, items, position}], early_units, synergy[], play_tags[], tier }
  *
- * 仅保留最新赛季：S18 = 33 官网 + 48 Blitz；MetaTFT 在数据源注册表合并。
+ * 仅保留最新赛季。S19 起官网 / Blitz 没有新数据源，season-sync 把本文件清成空表；MetaTFT 在数据源注册表合并。
  */
 import raw from '../../data/comps.json';
 

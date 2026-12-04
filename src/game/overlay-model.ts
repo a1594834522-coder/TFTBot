@@ -1,5 +1,5 @@
 import type { ReaderStatus } from '../recognition/status';
-import { analyzePool, type Cost } from './cardTracker';
+import { analyzePool, type ShopTier } from './cardTracker';
 import { currentPool, normalizeShopHero, shopCatalog, tierOdds } from './shop-mechanics';
 import { estimateRoll } from './roll-odds';
 import { dataset } from './tft-data';
@@ -14,10 +14,9 @@ export function overlayModel(status:ReaderStatus|null,now=Date.now()) {
   return {complete,fresh,level,card(id:string){
     const canonical=normalizeShopHero(id),hero=dataset.characterById(canonical);
     const row=pool.find(r=>r.champion===canonical);
-    const availability=shopAvailability(status,canonical,now),ready=complete&&!!level&&!!row?.cost;
-    const request=ready?{tierProbability:tierOdds(level!,row!.cost as Cost),remaining:row!.remaining,tierRemaining:pool.filter(r=>r.cost===row!.cost).reduce((sum,r)=>sum+r.remaining,0)}:null;
+    const availability=shopAvailability(status,canonical,now),ready=complete&&!!level&&!!row?.tier;
+    const request=ready?{tierProbability:tierOdds(level!,row!.tier as ShopTier),remaining:row!.remaining,tierRemaining:pool.filter(r=>r.tier===row!.tier).reduce((sum,r)=>sum+r.remaining,0)}:null;
     const result=availability?estimateRoll({tierProbability:0,remaining:0,tierRemaining:0,inShop:true}):request?estimateRoll(request):null;
-    const fourSlotResult=!availability&&request?estimateRoll({...request,heroSlots:4}):result;
-    return {id:canonical,name:hero?.display_name??'名称待更新',image:hero?.image_path,cost:hero?.cost??0,remaining:complete?row?.remaining:undefined,availability,result,fourSlotResult};
+    return {id:canonical,name:hero?.display_name??'名称待更新',image:hero?.image_path,cost:hero?.cost??0,remaining:complete?row?.remaining:undefined,availability,result};
   }};
 }

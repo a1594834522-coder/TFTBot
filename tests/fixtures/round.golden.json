@@ -20,12 +20,12 @@
     }
   ],
   "owned": {
-    "DA_18_Ahri": 3,
-    "DA_18_Caitlyn": 9
+    "DA_19_Ahri": 3,
+    "DA_Ashe19": 9
   },
   "tracker": [
     {
-      "champion": "DA_18_Ahri",
+      "champion": "DA_19_Ahri",
       "remaining": 7
     }
   ],

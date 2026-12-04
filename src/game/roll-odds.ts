@@ -1,18 +1,17 @@
 /**
- * Conditional model for the NEXT copy: four or five independent cost draws, then
- * physical copies sampled without replacement within that cost. Between
+ * Conditional model for the NEXT copy: five independent tier draws, then
+ * physical copies sampled without replacement within that tier. Between
  * failed paid rerolls, unbought cards are returned and the pool stays fixed.
  * This is a model expectation, excluding purchases and natural/free refreshes.
  */
-export function estimateRoll(input: { tierProbability: number; remaining: number; tierRemaining: number; inShop?: boolean;heroSlots?:4|5 }) {
+export function estimateRoll(input: { tierProbability: number; remaining: number; tierRemaining: number; inShop?: boolean }) {
   const { tierProbability: p, remaining: r, tierRemaining: n } = input;
-  const slots=input.heroSlots??5;
-  if(slots!==4&&slots!==5)throw Error('英雄格数量无效');
+  const slots=5;
   if (![p,r,n].every(Number.isFinite) || p < 0 || p > 1 || !Number.isInteger(r) || !Number.isInteger(n) || r < 0 || r > n) throw new Error('刷牌参数无效');
   if (input.inShop) return { hit: 1, meanGold: 0, gold50: 0, gold90: 0, reason: '商店已有目标英雄' };
   if (!r || !p) return { hit: 0, meanGold: null, gold50: null, gold90: null, reason: !r ? '已知牌池没有剩余副本' : '此等级无法刷到该费用' };
   if (n < slots) return { hit: 0, meanGold: null, gold50: null, gold90: null, reason: '该费用牌池过小，无法确定耗尽后的补位规则' };
-  const choose = slots===4?[1,4,6,4,1]:[1,5,10,10,5,1];
+  const choose = [1,5,10,10,5,1];
   let success = 0;
   for (let k = 1; k <= slots; k++) {
     let logMiss = 0;

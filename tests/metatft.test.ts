@@ -16,11 +16,12 @@ import {
   parseTraits,
   parseUnits,
   pickId,
-  setOfUnits,
   tierFromAvgPlace,
   groupBySet,
 } from '../src/game/metatft-comps';
 import { allComps, metatftComps, groupsOf, sourceOfComp, sourcesFor, byChampionAll } from '../src/game/comps-sources';
+import { CURRENT_SET } from '../src/game/current-season';
+import snapshot from '../data/metatft-comps.json';
 
 const fixture = JSON.parse(fs.readFileSync(path.join(__dirname, 'fixtures', 'metatft', 'sample.json'), 'utf8'));
 
@@ -172,55 +173,64 @@ describe('MetaTFT 阵容适配', () => {
     expect(comp.tier).toBe(tierFromAvgPlace(m.avgPlace));
   });
 
-  it('groupBySet 按单位前缀归档', () => {
+  it('groupBySet 把整批阵容归到当前赛季（同一时间只有一个赛季）', () => {
     const comps = compsFromOptions(fixture.comp_options, { clusterId: 426, set: 18 });
-    const g = groupBySet(comps, 18);
-    expect(Object.keys(g)).toEqual(['18']);
-    expect(g['18'].length).toBe(2);
-    expect(setOfUnits(comps[0].units, 18)).toBe(18);
+    const g = groupBySet(comps, 19);
+    expect(Object.keys(g)).toEqual(['19']);
+    expect(g['19'].length).toBe(2);
+    expect(g['19'].map((c) => c.tier ?? 99)).toEqual([...g['19'].map((c) => c.tier ?? 99)].sort((a, b) => a - b));
+    expect(Object.keys(groupBySet(comps))).toEqual([String(CURRENT_SET)]);
   });
 });
 
 describe('阵容源注册表（bundled + MetaTFT）', () => {
-  it('枚举当前赛季三个可用数据源', () => {
-    const list = sourcesFor(18);
+  const set = CURRENT_SET;
+  const synced = (snapshot.sets as Record<string, unknown[]>)[String(set)].length;
+
+  it('枚举当前赛季三个可用数据源；S19 官网 / Blitz 为空，MetaTFT 就绪', () => {
+    expect(synced).toBeGreaterThan(0);
+    const list = sourcesFor(set);
     expect(list.map((s) => s.id)).toEqual(['official', 'blitz', 'metatft']);
-    expect(list.find((s) => s.id === 'official')!.count).toBe(33);
-    expect(list.find((s) => s.id === 'blitz')!.count).toBe(48);
-    // 仓库里的快照是空占位 → ready=false，但接口不报错
-    expect(list.find((s) => s.id === 'metatft')!.ready).toBe(true);
-    expect(metatftComps(18)).toHaveLength(60);
+    expect(list.find((s) => s.id === 'official')).toMatchObject({ count: 0, ready: false });
+    expect(list.find((s) => s.id === 'blitz')).toMatchObject({ count: 0, ready: false });
+    expect(list.find((s) => s.id === 'metatft')).toMatchObject({ count: synced, ready: true });
+    expect(metatftComps(set)).toHaveLength(synced);
   });
 
   it('合并查询：all / official / blitz / MetaTFT', () => {
-    expect(allComps({ set: 18 })).toHaveLength(141);
-    expect(allComps({ set: 18, source: 'official' })).toHaveLength(33);
-    expect(allComps({ set: 18, source: 'blitz' })).toHaveLength(48);
-    expect(allComps({ set: 18, source: 'metatft' })).toHaveLength(60);
-    expect(allComps({ set: 18, limit: 5 })).toHaveLength(5);
+    expect(allComps({ set })).toHaveLength(synced);
+    expect(allComps({ set, source: 'official' })).toHaveLength(0);
+    expect(allComps({ set, source: 'blitz' })).toHaveLength(0);
+    expect(allComps({ set, source: 'metatft' })).toHaveLength(synced);
+    expect(allComps({ set, limit: 5 })).toHaveLength(5);
   });
 
   it('sourceOfComp 区分官方/blitz/metatft', () => {
-    const official = allComps({ set: 18, source: 'official' })[0];
-    const blitz = allComps({ set: 18, source: 'blitz' })[0];
+    const official = { id: 101, name: '官网', units: [] };
+    const blitz = { id: 'trait:DA_Jazz19,unit:DA_Galio19', name: 'blitz', units: [] };
     const mt = compsFromOptions(fixture.comp_options, { clusterId: 426, set: 18 })[0];
     expect(sourceOfComp(official)).toBe('official');
     expect(sourceOfComp(blitz)).toBe('blitz');
     expect(sourceOfComp(mt)).toBe('metatft');
+    expect(allComps({ set }).every((c) => sourceOfComp(c) === 'metatft')).toBe(true);
   });
 
   it('title 过滤：MetaTFT / 官网阵容 / blitz / 名字片段', () => {
-    expect(allComps({ set: 18, title: 'MetaTFT' })).toHaveLength(60);
-    expect(allComps({ set: 18, title: '官网阵容' }).every((c) => sourceOfComp(c) === 'official')).toBe(true);
-    expect(allComps({ set: 18, title: 'blitz' }).every((c) => sourceOfComp(c) === 'blitz')).toBe(true);
-    const sample = allComps({ set: 18, source: 'official' })[0].name.slice(0, 2);
-    expect(allComps({ set: 18, title: sample }).every((c) => c.name.includes(sample))).toBe(true);
+    expect(allComps({ set, title: 'MetaTFT' })).toHaveLength(synced);
+    expect(allComps({ set, title: '官网阵容' })).toEqual([]);
+    expect(allComps({ set, title: 'blitz' })).toEqual([]);
+    const sample = allComps({ set, source: 'metatft' })[0].name.slice(0, 2);
+    const hits = allComps({ set, title: sample });
+    expect(hits.length).toBeGreaterThan(0);
+    expect(hits.every((c) => c.name.includes(sample))).toBe(true);
   });
 
-  it('分组与英雄查询覆盖三个数据源', () => {
-    expect(groupsOf(18).map((g) => g.title)).toEqual(['官网阵容', 'blitz', 'MetaTFT']);
-    const hits = byChampionAll(18, 'DA_18_Caitlyn');
+  it('分组与英雄查询覆盖可用数据源', () => {
+    expect(groupsOf(set).map((g) => g.title)).toEqual(['MetaTFT']);
+    const hits = byChampionAll(set, 'DA_Ashe19');
     expect(hits.length).toBeGreaterThan(0);
-    expect(hits.every((c) => c.units.some((u) => u.character_id === 'DA_18_Caitlyn'))).toBe(true);
+    expect(hits.every((c) => c.units.some((u) => u.character_id === 'DA_Ashe19'))).toBe(true);
+    const tiers = hits.map((c) => c.tier ?? 99);
+    expect(tiers).toEqual([...tiers].sort((a, b) => a - b));
   });
 });

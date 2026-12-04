@@ -4,7 +4,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## 项目概况
 
-TFTBot 是 TypeScript + Vue 3 写的 Windows 云顶之弈（TFT）桌面助手，Electron 独立运行。主数据源是 MetaTFT，只支持最新赛季（当前 S18），所有显示名称用中文。仓库里有两代代码：
+TFTBot 是 TypeScript + Vue 3 写的 Windows 云顶之弈（TFT）桌面助手，Electron 独立运行。主数据源是 MetaTFT，只支持最新赛季（当前 S19，同一时间只保留一个赛季），所有显示名称用中文。仓库里有两代代码：
 
 - **当前产品：独立桌面版**，代码在 `src/desktop/`、`src/recognition/`、`src/decision/`、`src/game/`，用 `npm start` / `npm run build:desktop` 构建。
 - **旧版：宿主扩展版**，代码在 `src/core/`、`src/app/`、`src/boot/`、`src/windows/`、`src/ui/`，用 `npm run build`（core/ui/boot 三个 chunk）和 `demo*` 构建。README 里的“架构 / 命令接口 / 二次开发”和 `docs/IPC-COMMANDS.md`、`docs/BUILD-VARIANTS.md` 讲的都是这一代。`src/game/` 和 `src/core/` 的一部分（`events.ts`、`metatft.ts`）两代共用。
@@ -20,14 +20,14 @@ npm run typecheck         # vue-tsc --noEmit
 npm run build:desktop     # 先校验数据，再构建 renderer（vite）和主进程/worker（esbuild）
 npm start                 # build:desktop 后启动 electron .
 npm run test:desktop      # 真实 Electron 窗口冒烟（--smoke），需要先 build:desktop
-npm run test:direction:worker            # 独立计算进程场景，需要先 build:desktop
-node scripts/test-combat-worker.mjs      # 战斗模型 worker 冒烟，需要先 build:desktop
+npm run test:combat:worker               # 战斗模型 worker 冒烟，需要先 build:desktop
 npm run test:recognition:native          # 原生采集链路，需要本机 E:/amumu
 npm run pack:desktop      # 打便携包到 desktop-release/staging-*，仅 Windows x64
-npm run metatft:sync      # 更新 MetaTFT 快照，见 docs/DATA-SOURCES.md
+node scripts/season-sync.mjs  # 换赛季：整体重建 data/（目录、名称、牌池、模型）
+npm run metatft:sync      # 更新 MetaTFT 阵容 / 前期快照（需先 npx vite build），见 docs/DATA-SOURCES.md
 ```
 
-`scripts/audit-*.mjs` 是离线审计脚本，用真实模型和数据跑决策模块，结果写到 `dist/<名称>-audit/`，可以用 `TFTBOT_AUDIT_*` 环境变量调参。
+`scripts/audit-live-log.mjs`、`audit-opponent-signals.mjs` 分析开发记录版的实局日志。
 
 ## 桌面版架构
 
@@ -36,7 +36,7 @@ npm run metatft:sync      # 更新 MetaTFT 快照，见 docs/DATA-SOURCES.md
 状态由主进程持有，重计算都放在 Electron `utilityProcess` 子进程里，不阻塞 UI 和采集：
 
 - **原生采集**：`native-reader.ts` 负责 fork `native-reader-worker`（订阅原版 GEP 原生事件）和 `scoreboard-worker`（全场持牌）。事件交给 `src/recognition/original-events.ts` 的 reducer 处理，产出 `ReaderStatus`（定义在 `src/recognition/status.ts`）。
-- **计算进程**：`battle-service.ts` 负责 fork `battle-worker`。调度方式是“只算最新状态”：旧请求的结果按 id 和 key 丢弃，进程崩溃时退避重启。worker 里加载 `data/metatft-model`（tfjs）以及 `src/decision/*` 的各种模型。
+- **计算进程**：`battle-service.ts` 负责 fork `battle-worker`。调度方式是“只算最新状态”：旧请求的结果按 id 和 key 丢弃，进程崩溃时退避重启。worker 里加载 `data/metatft-model`（MetaTFT 的 tfjs 胜率模型），只做单场胜率预测。
 - **对手视觉试点**：`opponent-vision-pilot.ts`，只在 `--dev-monitor` 模式下且设置了 `TFTBOT_VISION_CALIBRATION` 时启用。
 - 主进程每 1 秒、以及每次采集更新时重新计算，并把结果推给三个窗口。
 
@@ -50,7 +50,7 @@ npm run metatft:sync      # 更新 MetaTFT 快照，见 docs/DATA-SOURCES.md
 | 局内浮窗（F8 显隐，Ctrl+Shift+F8 鼠标穿透） | `#overlay` | `OverlayApp.vue` |
 | 贴合游戏窗口的透明层（海克斯评级、商店高亮） | `#augment-overlay` | `AugmentOverlayApp.vue` |
 
-还有几个 `#*-design` hash，是设计预览页。页面通过自定义协议 `tftbot://app/` 加载，权限请求一律拒绝。
+`#overlay-design` 是浮窗设计预览页。页面通过自定义协议 `tftbot://app/` 加载，权限请求一律拒绝。
 
 ### IPC 契约
 
@@ -60,18 +60,18 @@ npm run metatft:sync      # 更新 MetaTFT 快照，见 docs/DATA-SOURCES.md
 2. `src/desktop/preload.ts`：`ipcRenderer.invoke/on` 实现
 3. `src/desktop/main.ts`：`ipcMain.handle('desktop:*')`
 
-每个 handler 开头必须调用 `trusted(event)`，并在主进程里校验参数（类型、长度、是否在数据集中）。主进程推送事件的通道有 `desktop:reader:update`、`desktop:battle:update`、`desktop:comp:update`、`desktop:advisor:preferences`、`desktop:overlay:state`。
+每个 handler 开头必须调用 `trusted(event)`，并在主进程里校验参数（类型、长度、是否在数据集中）。主进程推送事件的通道有 `desktop:reader:update`、`desktop:battle:update`、`desktop:comp:update`、`desktop:overlay:state`。
 
 ### 模块分层
 
 - `src/recognition/`：原生协议解析和状态归约（商店、海克斯、棋盘、全场持牌）。
-- `src/game/`：赛季数据访问（`tft-data.ts`、`metatft-*.ts`、`names.ts`）、选中阵容、记牌器、抽卡概率等，主进程和 renderer 都会用。
-- `src/decision/`：纯函数决策模型，例如牌池（`pool-*`、`flex-pool`）、商店战术、留牌（`current-pursuit` / `adaptive-pursuit`）、装备承接、战斗模型。只在 battle-worker 或审计脚本中运行。
+- `src/game/`：赛季数据访问（`tft-data.ts`、`metatft-*.ts`、`names.ts`）、选中阵容、记牌器（`cardTracker.ts`，按商店档位算牌池，7 费英雄占 5 费档位）、刷牌概率（`roll-odds.ts`）、战斗编码，主进程和 renderer 都会用。
+- `src/decision/`：`battle-model.ts` / `cached-battle-model.ts`（加载 tfjs 模型并缓存推理），只在 battle-worker 中运行。
 - `src/desktop/*.vue`：面板组件。旧版的无状态组件在 `src/ui/`。
 
 ## 产品边界（改动前必须了解）
 
-- **智能建议已暂停。** `src/game/active-product-scope.ts` 里 `automaticAdviceEnabled=false`，这是 2026-10-21 的决定。阵容推荐、早期留牌、自动过渡、`direction-*`、`strategic-*`、`search-holds`、`SmartCompPanel.vue` 都已归档（见 `archive/decision-assist/README.md`）。源码留在原位置，是为了保持数据格式和测试不坏。**没有重新讨论之前，不要恢复任何跨阵容的自动决策。**
+- **智能建议已移除。** 2026-10-21 暂停，2026-12-04 从代码树删除：阵容推荐、早期留牌、自动过渡、`direction-*`、`strategic-*`、`search-holds` 等。恢复点见 `archive/decision-assist/README.md`。**没有重新讨论之前，不要恢复任何跨阵容的自动决策。**
 - 阵容主线由玩家手选。数据更新不能替玩家切换主线、过渡或高亮。
 - 程序不执行任何游戏操作（买牌、刷新、装备、摆位）。
 - 发布说明和文档要把“工程验证”和“实战/排位收益”分开写，不能宣称能上分。
@@ -79,9 +79,10 @@ npm run metatft:sync      # 更新 MetaTFT 快照，见 docs/DATA-SOURCES.md
 ## 数据（`data/`）
 
 - JSON 在构建时通过 `import` 编译进 bundle，运行时不依赖在线统计接口。改了 JSON 需要重新构建。
-- `build:desktop` 会先跑 `scripts/verify-current-data.mjs`（只允许当前赛季、名称必须是中文、阵容引用的英雄和装备必须存在）、`build-transition-library.mjs`，再跑 `verify-decision-data.mjs`。最后这个会交叉校验多个文件的赛季、聚类版本、费用和 SHA-256。只改其中一个文件通常会让构建失败，需要用对应的 `scripts/build-*.mjs` / `sync-*.mjs` 重新生成。
-- 重建装备和阵容机制资料需要设置 `METATFT_REFERENCE_DIR`，指向本地参考目录。
-- `CURRENT_SET`（`src/game/current-season.ts`）取数据里最大的赛季号。旧赛季的数据和偏好会被拒绝。
+- 换赛季只需要“切一下”：`node scripts/season-sync.mjs` 从 MetaTFT 定义表、中文表、模型和 CommunityDragon 商店掉率表重建 `tft-sets`、名称表、`current-shop-mechanics`（牌池、档位、ID 别名）、`current-non-pool-units`、`battle-unit-policy`、`metatft-model/*`，并清空 `comps.json`；然后 `npx vite build && npm run metatft:sync -- --decision` 拉阵容和前期棋盘。不要写赛季判断或兼容旧赛季的代码。
+- `build:desktop` 会先跑 `scripts/verify-current-data.mjs`：只允许当前赛季、显示名称不能缺失或是原始 ID、阵容引用的英雄和装备必须存在、各文件赛季一致。`battle-model.ts` 还会校验 `battle-unit-policy.json` 里记录的 lookups SHA-256，所以模型文件和策略文件要一起由 `season-sync` 生成。
+- 英雄规范 ID 用 MetaTFT `apiName`（`DA_` 开头时），原生事件里的其它写法（`assetNames`、`TFT19_*` 形态）通过 `current-shop-mechanics.json` 的 `aliases` 归一。
+- `CURRENT_SET`（`src/game/current-season.ts`）取数据里最大的赛季号。
 
 ## 运行环境
 

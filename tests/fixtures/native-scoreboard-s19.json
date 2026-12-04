@@ -1,30 +1,30 @@
 {
-  "source": "2026-10-20 实局脱敏，只保留玩家索引、棋子与位置类型；非实时数据",
+  "source": "2026-10-20 实局脱敏（S18），按同费用替换为 S19 英雄 ID；只保留玩家索引、棋子与位置类型；非实时数据",
   "frame": {
     "players": [
       {
         "index": 0,
         "champions": [
           {
-            "id": "DA_18_Ornn",
+            "id": "DA_Gnar19",
             "level": 1,
             "location": 2,
             "copies": 1
           },
           {
-            "id": "DA_18_Ornn",
+            "id": "DA_Gnar19",
             "level": 1,
             "location": 1,
             "copies": 1
           },
           {
-            "id": "DA_18_Xayah",
+            "id": "DA_Kayn19",
             "level": 1,
             "location": 2,
             "copies": 1
           },
           {
-            "id": "DA_18_Leona",
+            "id": "DA_Taric19",
             "level": 1,
             "location": 1,
             "copies": 1
@@ -35,25 +35,25 @@
         "index": 1,
         "champions": [
           {
-            "id": "DA_18_Camille",
+            "id": "DA_Zoe19",
             "level": 1,
             "location": 1,
             "copies": 1
           },
           {
-            "id": "DA_18_Camille",
+            "id": "DA_Zoe19",
             "level": 1,
             "location": 1,
             "copies": 1
           },
           {
-            "id": "DA_Karma18",
+            "id": "DA_Ziggs19",
             "level": 1,
             "location": 2,
             "copies": 1
           },
           {
-            "id": "DA_18_Yorick",
+            "id": "DA_Olaf19",
             "level": 1,
             "location": 2,
             "copies": 1
@@ -64,19 +64,19 @@
         "index": 2,
         "champions": [
           {
-            "id": "DA_18_Ornn",
+            "id": "DA_Gnar19",
             "level": 1,
             "location": 1,
             "copies": 1
           },
           {
-            "id": "DA_18_Leona",
+            "id": "DA_Taric19",
             "level": 1,
             "location": 1,
             "copies": 1
           },
           {
-            "id": "DA_18_Kayle",
+            "id": "DA_Jax19",
             "level": 1,
             "location": 2,
             "copies": 1
@@ -87,37 +87,37 @@
         "index": 3,
         "champions": [
           {
-            "id": "DA_18_Camille",
+            "id": "DA_Zoe19",
             "level": 1,
             "location": 1,
             "copies": 1
           },
           {
-            "id": "DA_Karma18",
+            "id": "DA_Ziggs19",
             "level": 1,
             "location": 2,
             "copies": 1
           },
           {
-            "id": "DA_18_Sentry",
+            "id": "DA_Varus19",
             "level": 1,
             "location": 2,
             "copies": 1
           },
           {
-            "id": "DA_18_Caitlyn",
+            "id": "DA_Ashe19",
             "level": 1,
             "location": 1,
             "copies": 1
           },
           {
-            "id": "DA_18_Rakan",
+            "id": "DA_Sett19",
             "level": 1,
             "location": 2,
             "copies": 1
           },
           {
-            "id": "DA_18_Rakan",
+            "id": "DA_Sett19",
             "level": 1,
             "location": 2,
             "copies": 1
@@ -128,37 +128,37 @@
         "index": 4,
         "champions": [
           {
-            "id": "DA_18_Yorick",
+            "id": "DA_Olaf19",
             "level": 1,
             "location": 1,
             "copies": 1
           },
           {
-            "id": "DA_18_Veigar",
+            "id": "DA_Neeko19",
             "level": 1,
             "location": 2,
             "copies": 1
           },
           {
-            "id": "DA_Cinderling18",
+            "id": "DA_Lillia19",
             "level": 1,
             "location": 2,
             "copies": 1
           },
           {
-            "id": "DA_18_Caitlyn",
+            "id": "DA_Ashe19",
             "level": 1,
             "location": 2,
             "copies": 1
           },
           {
-            "id": "DA_Karma18",
+            "id": "DA_Ziggs19",
             "level": 1,
             "location": 1,
             "copies": 1
           },
           {
-            "id": "DA_18_RekSai",
+            "id": "DA_Kennen19",
             "level": 1,
             "location": 2,
             "copies": 1
@@ -169,7 +169,7 @@
         "index": 5,
         "champions": [
           {
-            "id": "DA_18_Sentry",
+            "id": "DA_Varus19",
             "level": 1,
             "location": 1,
             "copies": 1
@@ -180,49 +180,49 @@
         "index": 6,
         "champions": [
           {
-            "id": "DA_18_Xayah",
+            "id": "DA_Kayn19",
             "level": 1,
             "location": 1,
             "copies": 1
           },
           {
-            "id": "DA_18_Shen",
+            "id": "DA_Nasus19",
             "level": 1,
             "location": 2,
             "copies": 1
           },
           {
-            "id": "DA_18_Tristana",
+            "id": "DA_Ekko19",
             "level": 1,
             "location": 1,
             "copies": 1
           },
           {
-            "id": "DA_18_Xayah",
+            "id": "DA_Kayn19",
             "level": 1,
             "location": 2,
             "copies": 1
           },
           {
-            "id": "DA_18_Akali_AD",
+            "id": "DA_Katarina19",
             "level": 1,
             "location": 2,
             "copies": 1
           },
           {
-            "id": "DA_18_Veigar",
+            "id": "DA_Neeko19",
             "level": 1,
             "location": 2,
             "copies": 1
           },
           {
-            "id": "DA_18_Veigar",
+            "id": "DA_Neeko19",
             "level": 1,
             "location": 2,
             "copies": 1
           },
           {
-            "id": "DA_18_Sentry",
+            "id": "DA_Varus19",
             "level": 1,
             "location": 2,
             "copies": 1
@@ -233,25 +233,25 @@
         "index": 7,
         "champions": [
           {
-            "id": "DA_18_Rakan",
+            "id": "DA_Sett19",
             "level": 1,
             "location": 2,
             "copies": 1
           },
           {
-            "id": "DA_18_Rakan",
+            "id": "DA_Sett19",
             "level": 1,
             "location": 1,
             "copies": 1
           },
           {
-            "id": "DA_18_KhaZix",
+            "id": "DA_Draven19",
             "level": 1,
             "location": 2,
             "copies": 1
           },
           {
-            "id": "DA_18_Tristana",
+            "id": "DA_Ekko19",
             "level": 1,
             "location": 1,
             "copies": 1
@@ -336,14 +336,14 @@
   ],
   "board": {
     "cell_24": {
-      "name": "DA_18_Leona",
+      "name": "DA_Taric19",
       "level": "1",
       "item_1": "",
       "item_2": "",
       "item_3": ""
     },
     "cell_25": {
-      "name": "DA_18_Ornn",
+      "name": "DA_Gnar19",
       "level": "1",
       "item_1": "",
       "item_2": "",
@@ -352,7 +352,7 @@
   },
   "bench": {
     "cell_2": {
-      "name": "DA_18_Kayle",
+      "name": "DA_Jax19",
       "level": "1",
       "item_1": "",
       "item_2": "",

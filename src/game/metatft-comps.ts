@@ -3,7 +3,7 @@
  * 转成本项目统一的 `OfficialComp`，并打上 `source: 'metatft'`。
  *
  * 为什么单独一层：
- *   - 本实现内嵌的「官网阵容 / blitz」是**离线快照**；MetaTFT 是**在线聚类**，字段名完全不同；
+ *   - MetaTFT 是**在线聚类**，字段名和 UI 用的 `OfficialComp` 形状完全不同；
  *   - UI（CompsPanel）只认 `OfficialComp`，所以适配层是唯一知道 MetaTFT 字段形状的地方；
  *   - 数据结构不稳定（`units_list` 可能是字符串数组也可能是对象数组），所以解析要宽容。
  */

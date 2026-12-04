@@ -65,13 +65,11 @@ describe('精简版仍能支撑游戏功能', () => {
     expect((await f.invoke('getItems')).length).toBeGreaterThan(150);
     expect((await f.invoke('getSupportSets'))).toContain(19);
 
-    // 阵容：默认合并全部源；可按 source 过滤
-    const all16 = await f.invoke('getComps', { set: 19, source: 'all' } as any);
-    const official16 = await f.invoke('getComps', { set: 19, source: 'official' } as any);
-    const blitz16 = await f.invoke('getComps', { set: 19, source: 'blitz' } as any);
-    const metatft = await f.invoke('getComps', { set: 19, source: 'metatft' } as any);
-    expect(metatft.length).toBeGreaterThan(0);
-    expect(all16.length).toBe(official16.length + blitz16.length + metatft.length);
+    // 阵容：只有 MetaTFT；旧宿主传来的 source 参数被忽略
+    const comps = await f.invoke('getComps', { set: 19 } as any);
+    expect(comps.length).toBeGreaterThan(0);
+    expect(comps.every((c: any) => c.source === 'metatft')).toBe(true);
+    expect(await f.invoke('getComps', { set: 19, source: 'official' } as any)).toEqual(comps);
 
     app.dispose();
   });

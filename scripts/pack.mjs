@@ -7,7 +7,7 @@
  *
  * 包内容：
  *   assets/tftbot-boot.js(.map) / tftbot.css / tftbot-core.js   ← 运行时
- *   data/tft-sets.json / comps.json                             ← 数据（便于二次开发替换）
+ *   data/tft-sets.json / metatft-comps.json                     ← 数据（便于二次开发替换）
  *   install.ps1                                                 ← 一键装进 tftbot 包
  *   BUILD-INFO.json                                             ← 版本/文件摘要/命令面
  *   README.txt                                                  ← 安装与说明
@@ -43,7 +43,6 @@ add('assets/tftbot-boot.js.map', path.join(root, 'dist/boot/tftbot-boot.js.map')
 add('assets/tftbot.css', path.join(root, 'dist/boot/tftbot.css'));
 add('assets/tftbot-core.js', path.join(root, 'dist/tftbot-core.js'));
 add('data/tft-sets.json', path.join(root, 'data/tft-sets.json'));
-add('data/comps.json', path.join(root, 'data/comps.json'));
 add('data/metatft-comps.json', path.join(root, 'data/metatft-comps.json'));
 add('data/metatft-early.json', path.join(root, 'data/metatft-early.json'));
 
@@ -61,7 +60,7 @@ foreach ($f in $info.files) {
   elseif ($size -ne $f.bytes) { Write-Host "SIZE MISMATCH $($f.path)"; $bad++ }
   else { Write-Host "ok $($f.path)" }
 }
-foreach ($r in @('assets/tftbot-boot.js','assets/tftbot-core.js','assets/tftbot.css','data/tft-sets.json','data/comps.json','data/metatft-comps.json','data/metatft-early.json','install.ps1','VERIFY.ps1')) {
+foreach ($r in @('assets/tftbot-boot.js','assets/tftbot-core.js','assets/tftbot.css','data/tft-sets.json','data/metatft-comps.json','data/metatft-early.json','install.ps1','VERIFY.ps1')) {
   if (-not (Test-Path (Join-Path $Root ($r -replace '/', '\\')))) { Write-Host "MISSING required $r"; $bad++ }
 }
 if ($bad -gt 0) { Write-Host "$bad 个问题"; exit 1 }

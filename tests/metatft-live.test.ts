@@ -12,9 +12,8 @@ import {
   compsFromOptions,
   type MetatftComp,
 } from '../src/game/metatft-comps';
-import { allComps, sourcesFor } from '../src/game/comps-sources';
+import { allComps, compKey, metatftComps } from '../src/game/comps-sources';
 import { CURRENT_SET } from '../src/game/current-season';
-import type { OfficialComp } from '../src/game/comps-data';
 
 /** 线上真实形状：units/traits 是 `&` 分隔的字符串，trait 末尾拼 count */
 const liveBuckets = {
@@ -91,37 +90,17 @@ describe('MetaTFT 线上格式（& 分隔 / trait 末尾 count）', () => {
 describe('快照并入运行期数据源', () => {
   const live = compsFromOptions({ results: { options: { 426000: liveBuckets } } }, { clusterId: 426, set: CURRENT_SET });
 
-  it('MetaTFT 快照里有当前赛季阵容（仓库已 sync）', () => {
-    const list = allComps({ set: CURRENT_SET, source: 'metatft' });
+  it('MetaTFT 快照里有当前赛季阵容（仓库已 sync），查询入口只返回它', () => {
+    const list = allComps({ set: CURRENT_SET });
     expect(list.length).toBeGreaterThan(0);
+    expect(list).toEqual(metatftComps(CURRENT_SET));
     expect(list.every((c) => String(c.id).startsWith('metatft:'))).toBe(true);
-    const s = sourcesFor(CURRENT_SET).find((x) => x.id === 'metatft')!;
-    expect(s.ready).toBe(true);
-    expect(s.count).toBe(list.length);
+    expect(compKey(list[0])).toBe(`metatft:${list[0].id}`);
   });
 
-  it('合并后 = 内嵌（官方 + blitz，S19 为空）+ MetaTFT', () => {
-    const all = allComps({ set: CURRENT_SET });
-    const mt = allComps({ set: CURRENT_SET, source: 'metatft' });
-    const bundled = allComps({ set: CURRENT_SET, source: 'official' }).length + allComps({ set: CURRENT_SET, source: 'blitz' }).length;
-    expect(bundled).toBe(0);
-    expect(mt.length).toBeGreaterThan(0);
-    expect(all.length).toBe(bundled + mt.length);
-  });
-
-  it('CompsPanel 只显示 MetaTFT 源时的 data-source 标记', async () => {
-    const html = await renderToString(
-      createSSRApp({ render: () => h(CompsPanel, { comps: live, source: 'metatft', limit: 5, sourceCounts: { metatft: 1 } }) }),
-    );
-    expect(html).toContain('data-source="metatft"');
-    expect(html).toContain('data-metatft-count');
-  });
-
-  it('CompsPanel source=official 时过滤掉 MetaTFT', async () => {
-    const official: OfficialComp = { id: 101, name: '护卫 艾希', units: [{ character_id: 'DA_Ashe19' }], synergy: [] };
-    const mixed = [...allComps({ set: CURRENT_SET }), official, ...live];
-    const html = await renderToString(createSSRApp({ render: () => h(CompsPanel, { comps: mixed, source: 'official', limit: 5 }) }));
-    expect(html).not.toContain('data-source="metatft"');
-    expect(html).toContain('data-source="official"');
+  it('CompsPanel 渲染解析后的线上阵容', async () => {
+    const html = await renderToString(createSSRApp({ render: () => h(CompsPanel, { comps: live, limit: 5 }) }));
+    expect(html).toContain(`data-comp-id="${live[0].id}"`);
+    expect(html).not.toContain('data-source=');
   });
 });

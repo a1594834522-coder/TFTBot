@@ -145,7 +145,7 @@ if (info) {
 }
 
 /* ---------- 必需文件 ---------- */
-const required = ['assets/tftbot-boot.js', 'assets/tftbot-core.js', 'assets/tftbot.css', 'data/tft-sets.json', 'data/comps.json', 'data/metatft-comps.json', 'data/metatft-early.json', 'install.ps1', 'VERIFY.ps1', 'README.txt'];
+const required = ['assets/tftbot-boot.js', 'assets/tftbot-core.js', 'assets/tftbot.css', 'data/tft-sets.json', 'data/metatft-comps.json', 'data/metatft-early.json', 'install.ps1', 'VERIFY.ps1', 'README.txt'];
 for (const r of required) if (!files.has(r)) problems.push(`缺少必需文件：${r}`);
 
 /* ---------- 报告 ---------- */

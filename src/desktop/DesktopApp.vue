@@ -14,7 +14,7 @@ import TrickPage from '../windows/trick/TrickPage.vue';
 import AugmentsPage from './AugmentsPage.vue';
 import { createDesktopSession } from './session';
 import { dataset } from '../game/tft-data';
-import { allComps, sourcesFor, metatftMeta } from '../game/comps-sources';
+import { allComps, metatftMeta } from '../game/comps-sources';
 import { bundledAugmentTiers } from '../game/metatft-augments';
 import { normalizeSettings, type Settings } from '../core/settings';
 
@@ -42,7 +42,6 @@ const augments = shallowRef(bundledAugmentTiers);
 const refreshing = ref(false);
 const augmentError = ref('');
 const comps = computed(() => allComps({ set: set.value }));
-const sources = computed(() => Object.fromEntries(sourcesFor(set.value).map((s) => [s.id, s.count])));
 const characters = computed(() => dataset.charactersOf(set.value));
 const snapshotDate = String(metatftMeta().fetchedAt ?? '').slice(0, 10);
 let offSettings: (() => void) | undefined;
@@ -94,12 +93,12 @@ async function togglePin() { await window.tftDesktop.setAlwaysOnTop(!pinned.valu
     <header class="desktop-header"><div class="header-location"><span>工作台</span><i>/</i><strong>{{ nav.find(item=>item.id===view)?.name }}</strong></div><div class="header-actions"><span class="connection-status" :class="{live:readerStatus?.phase==='receiving'}" :title="readerStatus?.message??recordStatus"><i/>{{ readerStatus?.testMode?'协议测试':readerStatus?.phase==='receiving'?'正在同步对局':'等待对局' }}</span><button class="header-overlay" @click="showOverlay"><NavigationIcon name="overlay"/>局内浮窗</button><button class="pin-button" :class="{active:pinned}" :aria-pressed="pinned" :title="pinned?'取消窗口置顶':'窗口置顶'" aria-label="窗口置顶" @click="togglePin"><NavigationIcon name="pin"/></button></div></header>
     <main class="desktop-content" :class="{ 'comps-content': view === 'comps' }">
       <div v-if="error" class="error">{{ error }}</div>
-      <CompBrowser v-if="view === 'comps'" :comps="comps" :set="set" :source="settings.compsSource" :snapshot-date="snapshotDate" :selected-key="selectedComp?.key" @select-comp="pickComp" @update:source="updateSetting('compsSource', $event)" />
+      <CompBrowser v-if="view === 'comps'" :comps="comps" :set="set" :snapshot-date="snapshotDate" :selected-key="selectedComp?.key" @select-comp="pickComp" />
       <AugmentsPage v-else-if="view === 'augments'" :snapshot="augments" :set="set" :loading="refreshing" :error="augmentError" @refresh="refreshAugments" />
 
       <template v-else-if="view === 'board'"><div class="page-heading"><div><h1>对局面板</h1><p>{{ recordStatus }}</p></div><div><button data-show-overlay class="primary" @click="showOverlay">打开记牌浮窗</button> <button @click="importRecording">导入 JSONL 录像</button></div></div><ReaderPanel :status="readerStatus" :selected-ids="highlightedCompUnits(selectedComp)" @start="startReader" @stop="stopReader" /><div class="notice">商店、海克斯与全场持牌通过原版原生组件接收。全场数据以同一记分板快照统计；未齐或过期时暂停金币估算。</div><TrackerPanel v-if="session" :controller="session.controller" :status="readerStatus" /><TrickPage v-if="session" :controller="session.controller" :set="set" :settings="settings" /></template>
       <template v-else-if="view === 'settings'"><div class="page-heading"><div><h1>功能设置</h1><p>设置自动保存 · 仅使用最新赛季 S{{ set }}</p></div></div><div class="notice">独立版已接入原版只读采集链路；真实对局待验证，当前不执行游戏操作。</div><SettingsPage :settings="settings" @update:setting="updateSetting" /></template>
     </main>
-    <footer class="desktop-footer"><span>{{ selectedComp ? `已选阵容：${selectedComp.name}` : `S${set} · 官网 / Blitz / MetaTFT` }}</span><span>{{ recordStatus }}</span></footer>
+    <footer class="desktop-footer"><span>{{ selectedComp ? `已选阵容：${selectedComp.name}` : `S${set} · MetaTFT` }}</span><span>{{ recordStatus }}</span></footer>
   </div>
 </template>

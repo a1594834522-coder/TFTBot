@@ -10,24 +10,20 @@
 | `current-shop-mechanics.json` | 商店英雄、费用、档位、牌池、ID 别名、各等级概率 | `game/shop-mechanics.ts` |
 | `current-non-pool-units.json` | 不占牌池的召唤物 / 道具单位 | `game/shop-mechanics.ts` |
 | `battle-unit-policy.json` / `metatft-model/` | 胜率模型、战斗形态与剔除单位 | `decision/battle-model.ts`、`game/battle-model-encoding.ts` |
-| `comps.json` | 官网 / Blitz 阵容（S19 起为空表） | `game/comps-data.ts` |
 | `metatft-comps.json` | MetaTFT 阵容快照 | `game/metatft-comps.ts` |
 | `metatft-early.json` | 前期棋盘聚类（按阶段） | `game/metatft-early.ts` |
 
 这些 JSON 数据在构建期通过 `static import` 编译进 bundle，运行时不需要在线统计接口。部分图片 URL 仍为远程地址；修改 JSON 后需要重新构建。
 
-## 阵容源
+## 阵容
 
-`game/comps-sources.ts` 是唯一入口：
+阵容只来自 MetaTFT（官网和 Blitz 阵容已在 1.14.0 删除）。`game/comps-sources.ts` 是唯一入口：
 
 ```ts
-allComps({ set: 19, source: 'metatft', title: 'Meta' })
-groupsOf(19)          // 按来源分组统计
-sourcesFor(19)        // [{ id:'metatft', count:63 }, …]
-byChampionAll(19)     // 英雄 → 阵容反查
+allComps({ set: 19, title: '护卫', limit: 20 })   // title 按名称片段过滤
+byChampionAll(19, 'DA_Ashe19')                     // 英雄 → 阵容反查
+compKey(comp)                                      // 选中阵容的持久化键 metatft:<id>
 ```
-
-支持 `official` / `blitz` / `metatft` / `all`，设置项 `compsSource` 决定默认值。
 
 ## 换赛季
 
@@ -47,7 +43,6 @@ node scripts/verify-current-data.mjs        # build:desktop 也会跑
 - **商店概率**：CommunityDragon `map22.bin.json` 里当前赛季 `DropRateTables.Shop` 指向的 `TftDropRateTable`；当前赛季还没进 CommunityDragon 时沿用最新赛季的表，并在 `source` 里写明。
 - **胜率模型**：`model_lookupsEA_TFTSet<N>.json` 和 `WinRateModelImproved_BoardStrengthEA_TFTSet<N>/`，`manifest.json` 记 SHA-256；`battle-unit-policy.json` 记录 lookups 的 SHA-256、羁绊不同的战斗形态和要从棋盘剔除的未编码召唤物。
 - **海克斯评级**：`tft-stat-api/augments_tiers`。
-- `comps.json` 清成当前赛季空表（官网 / Blitz 没有新赛季来源）。
 
 ## 外部快照怎么更新
 
@@ -113,10 +108,7 @@ export const METATFT_HEADERS = {
 ## 加一个新数据源
 
 1. 写 `core/<source>.ts`（客户端：超时、重试、缓存、错误类型）
-2. 写 `game/<source>-comps.ts`（转换成 `OfficialComp` 形状，`source: '<name>'`）
-3. 在 `game/comps-sources.ts` 注册：
-   ```ts
-   export const SOURCES = [official, blitz, metatft, yours];
-   ```
+2. 写 `game/<source>-comps.ts`（转换成 `OfficialComp` 形状）
+3. 在 `game/comps-sources.ts` 的 `allComps` 里合并，`compKey` 要能区分来源
 4. 加一个 `scripts/<source>-sync.mjs` 生成快照
 5. 补测试：解析、裁剪、`allComps` 合并计数

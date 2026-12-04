@@ -8,7 +8,7 @@
  *   - 每个开关带 `data-setting="<key>"`，便于 e2e 与 SSR 断言。
  */
 import { computed, ref, watch } from 'vue';
-import { TOGGLE_KEYS, COMPS_SOURCE_PREFS, type Settings, type ToggleKey } from '../../core/settings';
+import { TOGGLE_KEYS, type Settings, type ToggleKey } from '../../core/settings';
 
 const props = withDefaults(
   defineProps<{
@@ -62,11 +62,6 @@ function toggle(k: ToggleKey) {
   local.value = { ...local.value, [k]: next };
   emit('update:setting', k, next);
 }
-
-function pickSource(id: string) {
-  local.value = { ...local.value, compsSource: id as Settings['compsSource'] };
-  emit('update:setting', 'compsSource', id);
-}
 </script>
 
 <template>
@@ -75,23 +70,6 @@ function pickSource(id: string) {
       <span class="title">设置</span>
       <span class="count">{{ enabledCount }} / {{ TOGGLE_KEYS.length }} 开</span>
     </header>
-
-    <section class="sources" data-section="comps-source">
-      <h2>阵容数据源</h2>
-      <div class="chips">
-        <button
-          v-for="s in COMPS_SOURCE_PREFS"
-          :key="s"
-          type="button"
-          class="chip"
-          :class="{ active: local.compsSource === s }"
-          :data-source="s"
-          @click="pickSource(s)"
-        >
-          {{ s === 'all' ? '全部' : s === 'official' ? '官网' : s === 'blitz' ? 'blitz' : 'MetaTFT' }}
-        </button>
-      </div>
-    </section>
 
     <section v-for="g in GROUPS" :key="g.title" class="group" :data-group="g.title">
       <h2>{{ g.title }}</h2>
@@ -128,7 +106,7 @@ function pickSource(id: string) {
 .head { display: flex; gap: 10px; align-items: baseline; border-bottom: 1px solid #232a35; padding-bottom: 4px; }
 .title { color: #93c5fd; font-weight: 600; }
 .count { color: #6b7280; }
-.group h2, .sources h2 { margin: 0 0 4px; font-size: 12px; color: #93c5fd; }
+.group h2 { margin: 0 0 4px; font-size: 12px; color: #93c5fd; }
 .group ul { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 2px; }
 .group li { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
 .label { color: #cbd5e1; }
@@ -136,7 +114,4 @@ function pickSource(id: string) {
 .sw.on { background: #2563eb; border-color: #2563eb; }
 .dot { position: absolute; top: 1px; left: 1px; width: 12px; height: 12px; border-radius: 50%; background: #6b7280; transition: left 0.1s; }
 .sw.on .dot { left: 19px; background: #fff; }
-.chips { display: flex; gap: 4px; }
-.chip { background: #131a24; border: 1px solid #2b3444; color: #cbd5e1; border-radius: 4px; padding: 0 7px; font: 11px/1.7 ui-sans-serif, system-ui, sans-serif; cursor: pointer; }
-.chip.active { background: #2563eb; border-color: #2563eb; color: #fff; }
 </style>

@@ -227,12 +227,11 @@ async function start() {
         await new Promise((resolve) => setTimeout(resolve, 300));
         await fs.writeFile(path.join(smokeDir, 'desktop.png'), (await window!.webContents.capturePage()).toPNG());
         const initial = await window!.webContents.executeJavaScript(`({
-          primary: document.querySelector('[data-source="metatft"]')?.classList.contains('chosen'),
           cards: document.querySelectorAll('article[data-comp]').length,
-          chinese: [...document.querySelectorAll('.comp-title strong')].every(n => /[\\u3400-\\u9fff]/.test(n.textContent)),
+          chinese: [...document.querySelectorAll('.comp-title strong')].every(n => n.textContent.trim() && !/(?:DA_|TFT\\d+_)|名称待更新/.test(n.textContent)),
           historicalSwitcher: !!document.querySelector('select[aria-label="赛季"]')
         })`);
-        if (!initial.primary || !initial.cards || !initial.chinese || initial.historicalSwitcher) throw new Error('默认 MetaTFT、中文名称或最新赛季约束未生效');
+        if (!initial.cards || !initial.chinese || initial.historicalSwitcher) throw new Error('MetaTFT 阵容、中文名称或最新赛季约束未生效');
         for (const page of ['augments', 'board', 'settings', 'comps']) {
           await window!.webContents.executeJavaScript(`document.querySelector('[data-nav="${page}"]').click()`);
           await new Promise(resolve => setTimeout(resolve, 150));

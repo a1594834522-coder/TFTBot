@@ -29,8 +29,6 @@ const props = withDefaults(
     supportSets?: number[];
     /** 当前段位（由 boot 从 core/rank 取，拿不到就 null） */
     rank?: RankEntryView | null;
-    /** 各阵容源的数量（官方 / blitz / MetaTFT） */
-    sourceCounts?: Record<string, number>;
     /** 设置（可选；不传就全开） */
     settings?: Settings | null;
     /** 点阵容小棋盘上的棋子 → 由 boot 打开 characterwin */
@@ -38,7 +36,7 @@ const props = withDefaults(
     /** 选中阵容 → 把棋子推给 trick 做高亮 */
     onHighlightUnits?: (units: string[], compId?: string) => void;
   }>(),
-  { comps: () => [], compLimit: 20, set: CURRENT_SET, supportSets: () => [], rank: null, sourceCounts: () => ({}) },
+  { comps: () => [], compLimit: 20, set: CURRENT_SET, supportSets: () => [], rank: null },
 );
 
 const state = ref<TrickState>(props.controller.state());
@@ -118,8 +116,6 @@ const championCount = (p: TrickState['players'][number]) => p.placements?.length
             :limit="compLimit"
             :selected-id="selectedComp"
             :set="set"
-            :source-counts="sourceCounts"
-            :source="settings?.compsSource ?? 'all'"
             :settings="settings"
             @select="onSelectComp"
             @select-character="openChar"

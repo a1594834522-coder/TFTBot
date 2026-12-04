@@ -8,7 +8,7 @@
  */
 import type { Cube } from './cube';
 
-export type CompType = 'mycomps' | 'popular' | 'official' | 'blitz' | 'none';
+export type CompType = 'mycomps' | 'popular' | 'none';
 
 export interface TeamCompUnit {
   character_id: string;

@@ -44,7 +44,7 @@ broker.broadcast('settingsChanged', next);
 | `getCharacters` | `{ set? }` | 英雄列表 | 含费用、技能、图片 |
 | `getItems` | `{ set? }` | 装备列表 | id、名称、合成件 |
 | `getTraits` | `{ set? }` | 羁绊列表 | id、名称、层级 |
-| `getComps` | `{ set?, source?, title? }` | 阵容数组 | `source` 支持 `official` / `blitz` / `metatft` / `all` |
+| `getComps` | `{ set?, title? }` | 阵容数组 | 只返回 MetaTFT 阵容；旧的 `source` 参数会被忽略 |
 | `getTFTHighlight` | — | `string[]` | 当前高亮棋子 |
 | `setTFTHighlight` | `string[]` | `string[]` | 设置高亮（跨窗口同步） |
 | `getRankData` | — | 段位或 `null` | 段位数据 |

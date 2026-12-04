@@ -75,7 +75,7 @@ const cube = {
 window.__emit = (key, value) => listeners.forEach((cb) => cb({}, { key, value: typeof value === 'string' ? value : JSON.stringify(value) }));
 
 // 预置设置：记牌器/预警/高亮都打开（默认是关的，正好用来验证门控）
-store.set('tftbot:settings:demo', JSON.stringify({ showCardTracker: true, showWarning: true, chessHighlight: true, compsSource: 'metatft' }));
+store.set('tftbot:settings:demo', JSON.stringify({ showCardTracker: true, showWarning: true, chessHighlight: true }));
 
 const handle = await boot({ cube, window: 'trick', el: '#app', initialSet: 19, getOwner: () => 'demo', shadow: true });
 const trackerHandle = await boot({ cube, window: 'tracker', el: '#app2', initialSet: 19, getOwner: () => 'demo' });

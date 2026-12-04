@@ -11,11 +11,6 @@ import { currentPool, shopCatalog, normalizeShopHero } from '../game/shop-mechan
 export async function createDesktopSession(bridge: DesktopBridge) {
   const settings = createSettingsStore({ cube: { io: { localStorage: bridge.storage } }, getOwner: () => 'desktop', local: { getItem: () => null, setItem: () => {} } });
   await settings.load();
-  // One-time migration from the previous all-sources default. Later user choices persist.
-  if (!await bridge.storage.getItem('tftbot:desktop:primary-source-v1')) {
-    await settings.patch({ compsSource: 'metatft' });
-    await bridge.storage.setItem('tftbot:desktop:primary-source-v1', '1');
-  }
   const set = CURRENT_SET;
   await bridge.storage.removeItem('tftbot:desktop:set');
   let snapshot: RosterSnapshot | null = null;

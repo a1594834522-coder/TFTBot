@@ -62,7 +62,7 @@ describe('独立桌面持久化与事件边界', () => {
     expect(session.currentSet()).toBe(19);
     expect(values.has('tftbot:desktop:set')).toBe(false);
     await expect(session.changeSet(16)).rejects.toThrow('仅接受最新赛季');
-    await session.settings.patch({ compsSource: 'metatft', showItems: false });
+    await session.settings.patch({ showItems: false });
     const text = [
       { key: 'tft_roster', value: JSON.stringify([{ summoner: 'Me', health: 80, localplayer: '1' }]) },
       { key: 'players_info', value: JSON.stringify([{ summoner: 'Me', champions: [{ name: 'DA_Ashe19', level: 2, position: 8 }] }]) },
@@ -74,7 +74,7 @@ describe('独立桌面持久化与事件边界', () => {
     session.dispose();
     const resumed = await createDesktopSession(bridge);
     expect(resumed.currentSet()).toBe(19);
-    expect(resumed.settings.get()).toMatchObject({ compsSource: 'metatft', showItems: false });
+    expect(resumed.settings.get()).toMatchObject({ showItems: false });
     expect(resumed.controller.state().ready).toBe(false);
     resumed.dispose();
   });

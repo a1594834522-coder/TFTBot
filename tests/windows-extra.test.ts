@@ -9,7 +9,7 @@ import { buildSnapshot } from '../src/game/roster';
 import { dataset } from '../src/game/tft-data';
 import { allComps } from '../src/game/comps-sources';
 
-// S19 只有 MetaTFT 阵容（官网 / Blitz 没有新赛季数据）。
+// 阵容只来自 MetaTFT。
 const comps19 = allComps({ set: 19 });
 import { pageForWindow } from '../src/boot/lean';
 

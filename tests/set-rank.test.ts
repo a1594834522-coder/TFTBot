@@ -8,7 +8,7 @@ import { createTrickController } from '../src/windows/trick/controller';
 import type { TrickCorePort } from '../src/windows/trick/controller';
 import { buildSnapshot } from '../src/game/roster';
 import { dataset } from '../src/game/tft-data';
-import { comps as compsData } from '../src/game/comps-data';
+import { allComps } from '../src/game/comps-sources';
 import type { RankEntryView } from '../src/core/rank';
 
 const catalog = dataset.charactersOf(18).map((c) => ({ character_id: c.character_id, display_name: c.display_name, cost: c.cost }));
@@ -107,7 +107,7 @@ describe('tracker 顶栏集成', () => {
     ctrl.apply(snap, 'players_info');
     const html = await render(TrackerPage, {
       controller: ctrl,
-      comps: compsData.comps(18),
+      comps: allComps({ set: 19 }),
       set: 18,
       supportSets: [16, 17, 18],
       rank,

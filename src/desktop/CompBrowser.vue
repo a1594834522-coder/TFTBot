@@ -1,14 +1,14 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue';
 import { dataset } from '../game/tft-data';
-import { sourceOfComp, sourcesFor, type CompsSource } from '../game/comps-sources';
+import { compKey } from '../game/comps-sources';
 import type { OfficialComp, CompUnit } from '../game/comps-data';
 import type { MetatftComp } from '../game/metatft-comps';
 import { displayName } from '../game/names';
 import { iconUrl } from '../core/metatft';
 
-const props = defineProps<{ comps: OfficialComp[]; set: number; source: CompsSource | 'all'; snapshotDate: string; selectedKey?: string | null }>();
-const emit = defineEmits<{ (event: 'update:source', source: CompsSource | 'all'): void; (event: 'selectComp', key: string | null): void }>();
+const props = defineProps<{ comps: OfficialComp[]; set: number; snapshotDate: string; selectedKey?: string | null }>();
+const emit = defineEmits<{ (event: 'selectComp', key: string | null): void }>();
 const tab = ref<'champions' | 'traits' | 'items'>('champions');
 const search = ref('');
 const filter = ref('');
@@ -26,12 +26,9 @@ const unit = (id: string) => dataset.character(props.set, id);
 const unitName = (id: string) => unit(id)?.display_name ?? displayName(id);
 const itemName = (id: string) => dataset.item(id)?.display_name ?? displayName(id);
 const portrait = (id: string) => unit(id)?.image_path ?? iconUrl('champions', id);
-const compKey = (c: OfficialComp) => `${sourceOfComp(c)}:${c.id}`;
-const meta = (c: OfficialComp) => sourceOfComp(c) === 'metatft' ? c as MetatftComp : null;
-const sourceLabel = (c: OfficialComp) => ({ official: '官网', blitz: 'Blitz', metatft: 'MetaTFT' })[sourceOfComp(c)];
+const meta = (c: OfficialComp) => c as MetatftComp;
 const tiers = ['OP', 'S', 'A', 'B', 'C', 'D'];
 const rows = computed(() => props.comps.filter(c => {
-  if (props.source !== 'all' && sourceOfComp(c) !== props.source) return false;
   if (tier.value !== null && c.tier !== tier.value) return false;
   if (!filter.value) return true;
   if (tab.value === 'champions') return c.units.some(u => u.character_id === filter.value);
@@ -59,15 +56,14 @@ function levels(c: OfficialComp) {
     </aside>
     <section class="compositions">
       <div class="comp-heading"><div><span class="eyebrow">阵容指南 / S{{ set }}</span><h1>热门阵容</h1></div><div class="snapshot-note">数据更新<span>{{ snapshotDate }}</span></div></div>
-      <div class="source-tabs"><button :class="{ chosen: source === 'all' }" @click="emit('update:source', 'all')">全部阵容</button><button v-for="s in sourcesFor(set).sort((a, b) => Number(b.id === 'metatft') - Number(a.id === 'metatft'))" :key="s.id" :data-source="s.id" :class="{ chosen: source === s.id }" @click="emit('update:source', s.id)">{{ s.label }} <small>{{ s.count }}</small></button></div>
       <div class="tier-filters"><span>{{ rows.length }} 套阵容</span><button :class="{ chosen: tier === null }" @click="tier = null">全部评级</button><button v-for="(label, index) in tiers.slice(0, 5)" :key="label" :class="{ chosen: tier === index }" @click="tier = index">{{ label }}</button></div>
       <div class="comp-cards">
         <article v-for="c in rows" :key="compKey(c)" :data-comp="compKey(c)" :class="['comp-card', { expanded: expanded === compKey(c), selected: selectedKey === compKey(c) }]">
           <button class="comp-summary" :aria-expanded="expanded === compKey(c)" @click="expanded = expanded === compKey(c) ? null : compKey(c)">
-            <span :class="['comp-tier', `tier-${c.tier}`]">{{ tiers[c.tier ?? -1] ?? '—' }}</span><span class="comp-title"><strong :title="c.name">{{ c.name }}</strong><small>{{ sourceLabel(c) }}<i v-for="tag in c.play_tags?.slice(0, 2)" :key="tag">{{ tag }}</i></small></span>
+            <span :class="['comp-tier', `tier-${c.tier}`]">{{ tiers[c.tier ?? -1] ?? '—' }}</span><span class="comp-title"><strong :title="c.name">{{ c.name }}</strong><small>MetaTFT<i v-for="tag in c.play_tags?.slice(0, 2)" :key="tag">{{ tag }}</i></small></span>
             <span class="summary-units"><span v-for="(u, i) in c.units" :key="u.character_id + i" :class="['portrait', `cost-${unit(u.character_id)?.cost}`]" :title="unitName(u.character_id)"><img :src="portrait(u.character_id)" :alt="unitName(u.character_id)" loading="lazy" /><span v-if="u.level && u.level > 1" class="stars">{{ '★'.repeat(u.level) }}</span></span></span><span class="chevron">{{ expanded === compKey(c) ? '⌃' : '⌄' }}</span>
           </button>
-          <div class="comp-pick"><span v-if="meta(c)?.avgPlace != null" class="comp-card-metrics" title="MetaTFT 终局聚合统计，不是当前局面预计名次。">平均名次 <b>{{ meta(c)!.avgPlace!.toFixed(2) }}</b><small v-if="meta(c)?.games != null">{{ meta(c)!.games!.toLocaleString() }} 场</small></span><span v-else class="comp-card-metrics">{{ sourceLabel(c) }} 阵容参考</span><button :class="{ chosen: selectedKey === compKey(c) }" :data-pick-comp="compKey(c)" @click="emit('selectComp', selectedKey === compKey(c) ? null : compKey(c))">{{ selectedKey === compKey(c) ? '已选主线 · 取消' : '设为主线' }}</button></div>
+          <div class="comp-pick"><span v-if="meta(c)?.avgPlace != null" class="comp-card-metrics" title="MetaTFT 终局聚合统计，不是当前局面预计名次。">平均名次 <b>{{ meta(c)!.avgPlace!.toFixed(2) }}</b><small v-if="meta(c)?.games != null">{{ meta(c)!.games!.toLocaleString() }} 场</small></span><span v-else class="comp-card-metrics">MetaTFT 阵容参考</span><button :class="{ chosen: selectedKey === compKey(c) }" :data-pick-comp="compKey(c)" @click="emit('selectComp', selectedKey === compKey(c) ? null : compKey(c))">{{ selectedKey === compKey(c) ? '已选主线 · 取消' : '设为主线' }}</button></div>
           <div v-if="expanded === compKey(c)" class="comp-expanded">
             <div class="early-section"><h3>前期过渡</h3><div v-if="early(c).length" class="unit-strip"><span v-for="(u, i) in early(c)" :key="u.character_id + i" class="portrait" :title="unitName(u.character_id)"><img :src="portrait(u.character_id)" :alt="unitName(u.character_id)" loading="lazy" /></span></div><p v-else class="muted">此来源未提供过渡阵容</p><h3>核心装备</h3><div v-for="(b, i) in (meta(c)?.details?.builds ?? c.units.filter(u => u.items?.length).map(u => ({ unit: u.character_id, items: u.items! }))).slice(0, 3)" :key="i" class="build-row"><span>{{ b.unit ? unitName(b.unit) : '装备组合' }}</span><img v-for="(id, n) in b.items" :key="id + n" :src="dataset.item(id)?.image_path ?? iconUrl('items', id)" :title="itemName(id)" :alt="itemName(id)" loading="lazy" /></div></div>
             <div class="traits-section"><h3>羁绊</h3><div class="trait-chips"><span v-for="s in c.synergy" :key="s.trait_id" :title="dataset.trait(s.trait_id)?.display_name"><img :src="dataset.trait(s.trait_id)?.image_path ?? iconUrl('traits', s.trait_id)" alt="" />{{ dataset.trait(s.trait_id)?.display_name ?? displayName(s.trait_id) }}<b>{{ s.count }}</b></span><p v-if="!c.synergy?.length" class="muted">此来源未提供羁绊组合</p></div><template v-if="levels(c).length"><h3>升级节奏 <small>样本常见节点</small></h3><div class="level-steps"><span v-for="l in levels(c)" :key="l.level">{{ l.stage }}-{{ l.round }}<b>升 {{ l.level }}</b></span></div></template><div v-if="meta(c)?.avgPlace != null" class="comp-stats"><span>平均名次 <b>{{ meta(c)!.avgPlace!.toFixed(2) }}</b></span><span v-if="meta(c)?.games != null">样本 <b>{{ meta(c)!.games!.toLocaleString() }}</b></span></div></div>
@@ -101,11 +97,6 @@ function levels(c: OfficialComp) {
 .comp-heading h1 { font:400 40px/1.4 var(--font-editorial); letter-spacing:-1px; margin:7px 0 0; }
 .snapshot-note { color:var(--faint); font-size:10px; text-align:right; }
 .snapshot-note span { display:block; color:var(--muted); margin-top:5px; font-variant-numeric:tabular-nums; }
-.source-tabs { display:flex; gap:26px; border-bottom:1px solid var(--line-strong); max-width:100%; }
-.source-tabs button { position:relative; font-size:12px; background:transparent; border:0; padding:10px 0 15px; border-radius:0; color:var(--faint); white-space:nowrap; }
-.source-tabs button.chosen { color:var(--text); }
-.source-tabs button.chosen::after { content:''; position:absolute; left:0; right:0; bottom:-1px; height:2px; background:var(--clay); }
-.source-tabs small { font-size:10px; margin-left:5px; color:var(--faint); font-variant-numeric:tabular-nums; }
 .tier-filters { display:flex; gap:5px; align-items:center; padding:18px 0; }
 .tier-filters>span { font-size:11px; color:var(--faint); margin-right:auto; }
 .tier-filters button { background:none; border:1px solid transparent; font-size:10px; padding:3px 8px; color:var(--faint); border-radius:4px; }
@@ -146,5 +137,5 @@ function levels(c: OfficialComp) {
 .comp-stats { display:none; }.mini-board { padding:4px 0; }.hex-row { display:flex; gap:3px; height:29px; }.hex-row:nth-child(even) { padding-left:16px; }.hex { width:29px; height:33px; padding:2px; background:var(--surface-raised); clip-path:polygon(50% 0,100% 25%,100% 75%,50% 100%,0 75%,0 25%); }.hex.empty { opacity:.6; cursor:default; }.hex img { width:100%; height:100%; object-fit:cover; clip-path:inherit; }
 .empty-comps { padding:50px 15px; text-align:center; color:var(--muted); }.empty-comps h3 { color:var(--text); }.empty-comps p { font-size:13px; }
 @media(max-width:1360px) { .comp-browser { grid-template-columns:168px minmax(0,1fr); gap:26px; }.catalog-grid { gap:11px 7px; }.comp-title { width:150px; }.comp-expanded { grid-template-columns:1fr 237px; gap:16px; }.position-section { grid-column:2; grid-row:1 / span 2; }.traits-section { grid-column:1; }.summary-units { gap:6px; }.summary-units .portrait { width:29px; height:29px; }.comp-summary { gap:10px; padding-left:16px; padding-right:16px; }.comp-pick { padding-left:52px; padding-right:16px; } }
-@media(max-width:1120px) { .comp-browser { grid-template-columns:144px minmax(0,1fr); gap:20px; }.catalog-grid { grid-template-columns:repeat(4,minmax(0,1fr)); gap:10px 7px; }.catalog-tabs { gap:16px; }.comp-title { width:135px; }.summary-units .portrait { width:27px; height:27px; }.source-tabs { gap:20px; }.source-tabs button { font-size:11px; }.comp-heading h1 { font-size:34px; } }
+@media(max-width:1120px) { .comp-browser { grid-template-columns:144px minmax(0,1fr); gap:20px; }.catalog-grid { grid-template-columns:repeat(4,minmax(0,1fr)); gap:10px 7px; }.catalog-tabs { gap:16px; }.comp-title { width:135px; }.summary-units .portrait { width:27px; height:27px; }.comp-heading h1 { font-size:34px; } }
 </style>

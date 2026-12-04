@@ -49,13 +49,7 @@ export interface Settings {
   showOverallRecord: boolean;
   /** 记牌器 */
   showCardTracker: boolean;
-  /** 默认阵容数据源（二次开发新增；本实现没有这个概念） */
-  compsSource: CompsSourcePref;
 }
-
-/** 'all' = 内嵌 + MetaTFT 合并 */
-export type CompsSourcePref = 'all' | 'official' | 'blitz' | 'metatft';
-export const COMPS_SOURCE_PREFS: CompsSourcePref[] = ['all', 'official', 'blitz', 'metatft'];
 
 export const DEFAULT_SETTINGS: Settings = {
   showCompsWin: true,
@@ -79,7 +73,6 @@ export const DEFAULT_SETTINGS: Settings = {
   showOnlyMe: true,
   showOverallRecord: true,
   showCardTracker: false,
-  compsSource: 'metatft',
 };
 
 /** 设置项 → 功能状态 feature key（本实现 toggleSetting 的门禁映射） */
@@ -115,7 +108,7 @@ export function toggleSetting(s: Settings, key: ToggleKey): Settings {
   return normalizeSettings({ ...s, [key]: !s[key] });
 }
 
-/** 走「key + value」的通用改写（含 compsSource / threeMarkCosts） */
+/** 走「key + value」的通用改写（含 threeMarkCosts） */
 export function patchSetting(s: Settings, key: keyof Settings, value: unknown): Settings {
   if (key === 'level3Warning') {
     const arr = Array.isArray(value) ? value.map(Boolean) : s.level3Warning;
@@ -135,6 +128,6 @@ export function normalizeSettings(raw: Partial<Settings> | null | undefined): Se
   const lv = Array.isArray(s.level3Warning) ? s.level3Warning : [];
   s.level3Warning = Array.from({ length: 7 }, (_, i) => Boolean(lv[i] ?? DEFAULT_SETTINGS.level3Warning[i]));
   s.showItemsSeconds = Math.max(1, Number(s.showItemsSeconds) || DEFAULT_SETTINGS.showItemsSeconds);
-  if (!COMPS_SOURCE_PREFS.includes(s.compsSource)) s.compsSource = DEFAULT_SETTINGS.compsSource;
+  delete (s as Partial<Settings> & { compsSource?: unknown }).compsSource; // removed source preference
   return s;
 }

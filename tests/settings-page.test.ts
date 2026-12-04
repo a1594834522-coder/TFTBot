@@ -10,12 +10,12 @@ import { createLeanBackground } from '../src/app/lean';
 const render = (props: InstanceType<typeof SettingsPage>['$props']) => renderToString(createSSRApp({ render: () => h(SettingsPage, props) }));
 
 describe('设置页渲染', () => {
-  it('渲染全部开关 + 阵容源芯片', async () => {
+  it('渲染全部开关，没有阵容源选择', async () => {
     const html = await render({ settings: DEFAULT_SETTINGS });
     const keys = [...html.matchAll(/data-setting="([^"]+)"/g)].map((m) => m[1]);
     expect(keys.sort()).toEqual([...TOGGLE_KEYS].sort());
-    expect(html).toContain('data-section="comps-source"');
-    for (const s of ['all', 'official', 'blitz', 'metatft']) expect(html).toContain(`data-source="${s}"`);
+    expect(html).not.toContain('data-section="comps-source"');
+    expect(html).not.toContain('data-source=');
     expect(html).toMatch(/data-enabled="\d+"/);
   });
 
@@ -25,11 +25,6 @@ describe('设置页渲染', () => {
     });
     expect(html).toMatch(/data-setting="showCardTracker"[^>]*data-on="1"/);
     expect(html).toMatch(/data-setting="showWarning"[^>]*data-on="0"/);
-  });
-
-  it('当前阵容源高亮', async () => {
-    const html = await render({ settings: normalizeSettings({ compsSource: 'metatft' }) });
-    expect(html).toMatch(/data-source="metatft"[^>]*class="[^"]*active|class="[^"]*active[^"]*"[^>]*data-source="metatft"/);
   });
 
   it('自定义 label 覆盖默认文案', async () => {
@@ -46,10 +41,9 @@ describe('设置纯函数', () => {
     expect(base.showWarning).toBe(true);
   });
 
-  it('patchSetting 处理普通键、数组键与非法 compsSource', () => {
+  it('patchSetting 处理普通键与数组键', () => {
     const s = normalizeSettings({});
-    expect(patchSetting(s, 'compsSource', 'metatft').compsSource).toBe('metatft');
-    expect(patchSetting(s, 'compsSource', 'bogus').compsSource).toBe('metatft');
+    expect(patchSetting(s, 'showWarning', false).showWarning).toBe(false);
     expect(patchSetting(s, 'threeMarkCosts', ['4', '5']).threeMarkCosts).toEqual([4, 5]);
     expect(patchSetting(s, 'level3Warning', [1, 0, 1]).level3Warning.slice(0, 7)).toEqual([true, false, true, false, true, true, true]);
   });

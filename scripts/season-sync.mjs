@@ -6,8 +6,8 @@
  *   node scripts/season-sync.mjs --set 19
  *
  * 生成：tft-sets、metatft-zh-names、metatft-augment-names、metatft-augments.raw、
- * current-shop-mechanics、current-non-pool-units、battle-unit-policy、metatft-model/*，
- * 并把 comps.json 清成当前赛季的空表。阵容与前期棋盘随后用 `npm run metatft:sync` 拉取。
+ * current-shop-mechanics、current-non-pool-units、battle-unit-policy、metatft-model/*。
+ * 阵容与前期棋盘随后用 `npm run metatft:sync` 拉取。
  *
  * 只取名称、费用、羁绊、牌池和图标；不引入技能数值。商店概率取 CommunityDragon
  * 游戏数据中当前赛季引用的 Shop 掉率表；当前赛季尚未出现时沿用最新一个赛季的表并在 source 注明。
@@ -183,8 +183,6 @@ write('metatft-augments.raw.json',{meta:{fetchedAt:new Date().toISOString(),sour
 write('current-shop-mechanics.json',{set,source:`MetaTFT ${tag} 定义表（${en._metadata.release}）；商店概率：${oddsSource}`,shopOdds,units,aliases},true);
 fs.writeFileSync(path.join(dataDir,'current-non-pool-units.json'),nonPoolText);
 write('battle-unit-policy.json',policy,true);
-// 官网 / Blitz 阵容没有新赛季来源，清空后由 MetaTFT 阵容顶上。
-write('comps.json',{sets:{[set]:[]}});
 log(JSON.stringify({set,release:en._metadata.release,characters:characters.length,items:catalog.items.length,traits:catalog.traits.length,augments:catalog.augments.length,
   tiers:Object.fromEntries([...new Set(units.map(u=>u.tier))].map(t=>[t,units.filter(u=>u.tier===t).length])),aliases:Object.keys(aliases).length,nonPool:nonPoolIds.length,forms:Object.keys(forms).length,untranslated:nameMeta.untranslated}));
 log('下一步：npm run build:core && npm run metatft:sync');

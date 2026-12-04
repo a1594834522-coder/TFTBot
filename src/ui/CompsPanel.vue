@@ -1,8 +1,8 @@
 <script setup lang="ts">
 /**
- * 阵容面板 —— 官方阵容（238 套）的列表 + 详情。
+ * 阵容面板 —— MetaTFT 阵容的列表 + 详情。
  *
- * 列表支持：分组过滤（官网阵容 / blitz）、Tier 过滤、英雄搜索、按 Tier 排序。
+ * 列表支持：Tier 过滤、英雄搜索、按 Tier 排序。
  * 详情：阵容名 / Tier / 上场棋子（按 position 摆到小棋盘）/ 羁绊数量 / 运营标签。
  *
  * 设计：受控组件 —— `selectedId` 由外部给，点击只 emit，不自己藏状态（可 SSR、可回放）。
@@ -13,7 +13,6 @@ import { dataset } from '../game/tft-data';
 import type { OfficialComp } from '../game/comps-data';
 import type { MetatftComp } from '../game/metatft-comps';
 import { displayName } from '../game/names';
-import { sourceOfComp } from '../game/comps-sources';
 import type { Settings } from '../core/settings';
 
 const props = withDefaults(
@@ -27,16 +26,10 @@ const props = withDefaults(
     limit?: number;
     /** 初始 Tier 过滤（空 = 全部） */
     tier?: number | null;
-    /** 初始分组过滤（空 = 全部） */
-    group?: string | null;
     /** 英雄搜索（id 或中文名片段，不区分大小写） */
     search?: string;
     /** 是否显示详情区 */
     showDetail?: boolean;
-    /** 数据源过滤（all = 不过滤） */
-    source?: 'all' | 'official' | 'blitz' | 'metatft';
-    /** 各源数量（显示在列表头，可空） */
-    sourceCounts?: Record<string, number>;
     /** 设置（可选；不传视为全开）——showLevel 控制等级相关区块 */
     settings?: Settings | null;
   }>(),
@@ -45,18 +38,14 @@ const props = withDefaults(
     layout: 'compact',
     limit: 40,
     tier: null,
-    group: null,
     search: '',
     showDetail: true,
-    source: 'all',
-    sourceCounts: () => ({}),
     settings: null,
   },
 );
 
 const emit = defineEmits<{
   (e: 'select', id: string | number): void;
-  (e: 'update:source', v: string): void;
   (e: 'update:tier', v: number | null): void;
   /** 点小棋盘上的棋子 → 打开英雄详情 */
   (e: 'selectCharacter', id: string): void;
@@ -64,23 +53,11 @@ const emit = defineEmits<{
   (e: 'highlightUnits', units: string[], compId?: string): void;
 }>();
 
-const SOURCE_OPTIONS = [
-  { id: 'all', label: '全部' },
-  { id: 'official', label: '官网' },
-  { id: 'blitz', label: 'blitz' },
-  { id: 'metatft', label: 'MetaTFT' },
-] as const;
 const TIER_OPTIONS: Array<number | null> = [null, 0, 1, 2, 3, 4];
 
-const localSource = ref<string>(props.source);
 const localTier = ref<number | null>(props.tier);
-watch(() => props.source, (v) => { localSource.value = v; });
 watch(() => props.tier, (v) => { localTier.value = v; });
 
-function pickSource(id: string) {
-  localSource.value = id;
-  emit('update:source', id);
-}
 function pickTier(t: number | null) {
   localTier.value = t;
   emit('update:tier', t);
@@ -93,9 +70,7 @@ const nameOf = (id: string) => dataset.characterById(id)?.display_name ?? displa
 const filtered = computed(() => {
   const q = props.search.trim().toLowerCase();
   return props.comps
-    .filter((c) => (localSource.value === 'all' ? true : sourceOfComp(c) === localSource.value))
     .filter((c) => (localTier.value == null ? true : (c.tier ?? 99) === localTier.value))
-    .filter((c) => (props.group ? String(c.id).startsWith('trait:') === (props.group === 'blitz') : true))
     .filter((c) => {
       if (!q) return true;
       if (String(c.name).toLowerCase().includes(q)) return true;
@@ -138,7 +113,7 @@ const synergy = computed(() =>
     .map((s) => ({ ...s, name: dataset.trait(s.trait_id)?.display_name ?? displayName(s.trait_id) })),
 );
 
-/** MetaTFT comp_details（官方/blitz 阵容没有这个字段） */
+/** MetaTFT comp_details（手写或未拉明细的阵容没有这个字段） */
 const mtDetails = computed(() => (selected.value as MetatftComp | null)?.details ?? null);
 
 /** 等级相关区块受设置控制（不传 settings 视为全开） */
@@ -184,23 +159,10 @@ const itemName = (id: string) => dataset.item(id)?.display_name ?? displayName(i
       <span class="title">阵容</span>
       <span class="count">{{ list.length }} / {{ comps.length }}</span>
       <span v-if="search" class="chip">“{{ search }}”</span>
-      <span v-if="sourceCounts.metatft" class="chip mt" data-metatft-count>{{ sourceCounts.metatft }} MT</span>
     </header>
 
-    <!-- 交互芯片：数据源 / Tier（点击切换，受控 prop 决定初始高亮） -->
+    <!-- 交互芯片：Tier（点击切换，受控 prop 决定初始高亮） -->
     <div class="filters" data-section="filters">
-      <button
-        v-for="s in SOURCE_OPTIONS"
-        :key="s.id"
-        type="button"
-        class="chip-btn"
-        :class="{ active: localSource === s.id }"
-        :data-filter-source="s.id"
-        @click="pickSource(s.id)"
-      >
-        {{ s.label }}
-      </button>
-      <span class="sep" />
       <button
         v-for="t in TIER_OPTIONS"
         :key="String(t)"
@@ -220,13 +182,11 @@ const itemName = (id: string) => dataset.item(id)?.display_name ?? displayName(i
         :key="String(c.id)"
         :data-comp-id="String(c.id)"
         :data-tier="c.tier ?? ''"
-        :data-source="sourceOfComp(c)"
         :class="{ active: selected && String(selected.id) === String(c.id) }"
         @click="emit('select', c.id)"
       >
         <span class="cname">{{ c.name }}</span>
         <span class="cmeta">
-          <span v-if="sourceOfComp(c) === 'metatft'" class="mt">MT</span>
           T{{ c.tier ?? '-' }} · {{ c.units.length }}人
         </span>
       </li>
@@ -342,12 +302,10 @@ const itemName = (id: string) => dataset.item(id)?.display_name ?? displayName(i
 .title { color: #93c5fd; font-weight: 600; }
 .count { color: #6b7280; }
 .chip { background: #1b2330; border-radius: 4px; padding: 0 6px; color: #fbbf24; font-size: 11px; }
-.chip.mt, .mt { color: #a855f7; }
 .filters { display: flex; gap: 4px; flex-wrap: wrap; align-items: center; }
 .chip-btn { background: #131a24; border: 1px solid #2b3444; color: #cbd5e1; border-radius: 4px; padding: 0 7px; font: 11px/1.7 ui-sans-serif, system-ui, sans-serif; cursor: pointer; }
 .chip-btn:hover { border-color: #3b82f6; }
 .chip-btn.active { background: #2563eb; border-color: #2563eb; color: #fff; }
-.sep { width: 1px; height: 14px; background: #2b3444; margin: 0 2px; }
 .list { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 4px; max-height: 220px; overflow: auto; }
 .list li { display: flex; justify-content: space-between; gap: 8px; padding: 2px 6px; border-radius: 4px; cursor: pointer; }
 .list li:hover { background: #161d27; }

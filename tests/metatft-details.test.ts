@@ -4,7 +4,7 @@ import { renderToString } from 'vue/server-renderer';
 import CompsPanel from '../src/ui/CompsPanel.vue';
 import { allComps, metatftComps } from '../src/game/comps-sources';
 import { parseDetails } from '../src/game/metatft-comps';
-import { DEFAULT_SETTINGS, normalizeSettings, COMPS_SOURCE_PREFS } from '../src/core/settings';
+import { DEFAULT_SETTINGS, normalizeSettings } from '../src/core/settings';
 import { createLeanBackground } from '../src/app/lean';
 import { createFakeCube } from './helpers/fakeCube';
 
@@ -61,9 +61,7 @@ describe('MetaTFT comp_details 决策项', () => {
     expect(html).toContain('data-holder=');
   });
 
-  it('普通（官方）阵容没有 details 区块，不渲染空壳', async () => {
-    // S19 没有内嵌官网阵容，用同形状的小样本。
-    expect(allComps({ set: 19, source: 'official' })).toEqual([]);
+  it('没有 details 的阵容不渲染空壳', async () => {
     const official = [{ id: 101, name: '护卫 艾希', units: [{ character_id: 'DA_Ashe19', position: 3 }], synergy: [{ trait_id: 'DA_Bodyguard19', count: 2 }] }];
     const html = await renderToString(
       createSSRApp({ render: () => h(CompsPanel, { comps: official, selectedId: official[0].id }) }),
@@ -73,31 +71,20 @@ describe('MetaTFT comp_details 决策项', () => {
   });
 });
 
-describe('设置里的默认阵容源', () => {
-  it('默认 MetaTFT；非法值回落到默认', () => {
-    expect(DEFAULT_SETTINGS.compsSource).toBe('metatft');
-    expect(normalizeSettings({}).compsSource).toBe('metatft');
-    expect(normalizeSettings({ compsSource: 'metatft' } as any).compsSource).toBe('metatft');
-    expect(normalizeSettings({ compsSource: 'nope' } as any).compsSource).toBe('metatft');
-    expect(COMPS_SOURCE_PREFS).toContain('metatft');
+describe('阵容只来自 MetaTFT', () => {
+  it('旧存档里的 compsSource 偏好被丢弃', () => {
+    expect('compsSource' in DEFAULT_SETTINGS).toBe(false);
+    expect('compsSource' in normalizeSettings({ compsSource: 'official' } as any)).toBe(false);
   });
 
-  it('getComps 未显式传 source 时用设置里的偏好', async () => {
+  it('getComps 只返回 MetaTFT 阵容，忽略旧的 source 参数', async () => {
     const f = createFakeCube();
     const app = createLeanBackground(f.cube, { getOwner: () => 'local', initialSet: 19 });
     await app.ready();
     const all = await f.invoke('getComps', { set: 19 } as any);
-    const mt = await f.invoke('getComps', { set: 19, source: 'metatft' } as any);
-    expect(all.length).toBe(mt.length); // 默认主数据源为 MetaTFT
-
-    await f.invoke('setSettings', { compsSource: 'metatft' } as any);
-    const afterPref = await f.invoke('getComps', { set: 19 } as any);
-    expect(afterPref.length).toBe(mt.length);
-    expect(afterPref.every((c: any) => String(c.id).startsWith('metatft:'))).toBe(true);
-
-    // 显式 source 仍然优先于设置
-    const explicit = await f.invoke('getComps', { set: 19, source: 'official' } as any);
-    expect(explicit).toEqual([]); // S19 没有官网阵容；显式来源不会回落到 MetaTFT
+    expect(all.length).toBe(allComps({ set: 19 }).length);
+    expect(all.every((c: any) => String(c.id).startsWith('metatft:'))).toBe(true);
+    expect(await f.invoke('getComps', { set: 19, source: 'official' } as any)).toEqual(all);
     app.dispose();
   });
 });

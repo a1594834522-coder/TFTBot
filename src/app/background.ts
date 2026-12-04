@@ -299,8 +299,7 @@ export function createBackgroundApp(cube: Cube, opts: BackgroundOptions = {}): B
     const p = typeof payload === 'string' ? safeJson(payload) : payload;
     const set = Number(typeof p === 'number' ? p : p?.set ?? 0) || currentSet;
     const title = typeof p === 'object' && p ? p.title : undefined;
-    const source = (typeof p === 'object' && p ? p.source : undefined) ?? settings.get().compsSource ?? 'all';
-    return allComps({ set, source, title });
+    return allComps({ set, title });
   });
   /** 排名数据按本实现是从 LCU/后端取；这里留接口，返回空数组而不是 undefined */
   broker.handle('getRankData', async () => rank.getRankData());

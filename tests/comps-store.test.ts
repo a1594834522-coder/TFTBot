@@ -97,8 +97,8 @@ describe('comps-store（pin 当前阵容）', () => {
   it('partial 更新不会清掉已有字段', async () => {
     const { store } = makeStore();
     await store.setPinned({ type: 'popular', set: 18, details: '{"a":1}' });
-    const p = await store.setPinned({ type: 'official' } as any);
-    expect(p.type).toBe('official');
+    const p = await store.setPinned({ type: 'mycomps' });
+    expect(p.type).toBe('mycomps');
     expect(p.details).toBe('{"a":1}');
   });
 });

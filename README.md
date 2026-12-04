@@ -123,7 +123,6 @@ broker.handle('getSettings', async () => settings.get());
 | 文件 | 内容 |
 | --- | --- |
 | `tft-sets.json` | 英雄 / 装备 / 羁绊 |
-| `comps.json` | 内嵌阵容（按赛季分组） |
 | `metatft-comps.json` | 外部数据源阵容快照（升级节奏、装备、站位、作者阵容、开局分支） |
 | `metatft-early.json` | 前期棋盘聚类（按阶段） |
 

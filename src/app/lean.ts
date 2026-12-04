@@ -17,8 +17,7 @@ import { createHotkeyStore, type HotkeyStore, type HotkeySlot } from '../core/ho
 import { createLcu, type LcuLike } from '../core/lcu';
 import { createRankService } from '../core/rank';
 import { buildDataset, type TftDataset } from '../game/tft-data';
-import { comps as officialComps } from '../game/comps-data';
-import { allComps, sourcesFor } from '../game/comps-sources';
+import { allComps } from '../game/comps-sources';
 import { normalizeSettings, type Settings } from '../core/settings';
 
 /** 精简版实现的命令（= 游戏相关） */
@@ -276,9 +275,7 @@ export function createLeanBackground(cube: Cube, opts: LeanOptions = {}): LeanAp
     const p = typeof payload === 'string' ? safeJson(payload) : payload;
     const set = Number(typeof p === 'number' ? p : p?.set ?? 0) || currentSet;
     const title = typeof p === 'object' && p ? p.title : undefined;
-    // 显式 source > 设置里的偏好 > 全部
-    const source = (typeof p === 'object' && p ? p.source : undefined) ?? settings.get().compsSource ?? 'all';
-    return allComps({ set, source, title });
+    return allComps({ set, title });
   });
   broker.handle('getRankData', async () => rank.getRankData());
   broker.handle('getTFTHighlight', async () => highlight);

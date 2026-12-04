@@ -4,7 +4,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## 项目概况
 
-TFTBot 是 TypeScript + Vue 3 写的 Windows 云顶之弈（TFT）桌面助手，Electron 独立运行。主数据源是 MetaTFT，只支持最新赛季（当前 S19，同一时间只保留一个赛季），所有显示名称用中文。仓库里有两代代码：
+TFTBot 是 TypeScript + Vue 3 写的 Windows 云顶之弈（TFT）桌面助手，Electron 独立运行。阵容、海克斯评级和胜率模型都来自 MetaTFT（官网 / Blitz 阵容已删除），只支持最新赛季（当前 S19，同一时间只保留一个赛季），所有显示名称用中文。仓库里有两代代码：
 
 - **当前产品：独立桌面版**，代码在 `src/desktop/`、`src/recognition/`、`src/decision/`、`src/game/`，用 `npm start` / `npm run build:desktop` 构建。
 - **旧版：宿主扩展版**，代码在 `src/core/`、`src/app/`、`src/boot/`、`src/windows/`、`src/ui/`，用 `npm run build`（core/ui/boot 三个 chunk）和 `demo*` 构建。README 里的“架构 / 命令接口 / 二次开发”和 `docs/IPC-COMMANDS.md`、`docs/BUILD-VARIANTS.md` 讲的都是这一代。`src/game/` 和 `src/core/` 的一部分（`events.ts`、`metatft.ts`）两代共用。
@@ -79,7 +79,7 @@ npm run metatft:sync      # 更新 MetaTFT 阵容 / 前期快照（需先 npx vi
 ## 数据（`data/`）
 
 - JSON 在构建时通过 `import` 编译进 bundle，运行时不依赖在线统计接口。改了 JSON 需要重新构建。
-- 换赛季只需要“切一下”：`node scripts/season-sync.mjs` 从 MetaTFT 定义表、中文表、模型和 CommunityDragon 商店掉率表重建 `tft-sets`、名称表、`current-shop-mechanics`（牌池、档位、ID 别名）、`current-non-pool-units`、`battle-unit-policy`、`metatft-model/*`，并清空 `comps.json`；然后 `npx vite build && npm run metatft:sync -- --decision` 拉阵容和前期棋盘。不要写赛季判断或兼容旧赛季的代码。
+- 换赛季只需要“切一下”：`node scripts/season-sync.mjs` 从 MetaTFT 定义表、中文表、模型和 CommunityDragon 商店掉率表重建 `tft-sets`、名称表、`current-shop-mechanics`（牌池、档位、ID 别名）、`current-non-pool-units`、`battle-unit-policy`、`metatft-model/*`；然后 `npx vite build && npm run metatft:sync -- --decision` 拉阵容和前期棋盘。不要写赛季判断或兼容旧赛季的代码。
 - `build:desktop` 会先跑 `scripts/verify-current-data.mjs`：只允许当前赛季、显示名称不能缺失或是原始 ID、阵容引用的英雄和装备必须存在、各文件赛季一致。`battle-model.ts` 还会校验 `battle-unit-policy.json` 里记录的 lookups SHA-256，所以模型文件和策略文件要一起由 `season-sync` 生成。
 - 英雄规范 ID 用 MetaTFT `apiName`（`DA_` 开头时），原生事件里的其它写法（`assetNames`、`TFT19_*` 形态）通过 `current-shop-mechanics.json` 的 `aliases` 归一。
 - `CURRENT_SET`（`src/game/current-season.ts`）取数据里最大的赛季号。

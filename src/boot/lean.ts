@@ -21,7 +21,7 @@ import TrickPage from '../windows/trick/TrickPage.vue';
 import TrackerPage from '../windows/tracker/TrackerPage.vue';
 import CharacterPage from '../windows/characterwin/CharacterPage.vue';
 import SettingsPage from '../windows/settings/SettingsPage.vue';
-import { allComps, sourcesFor } from '../game/comps-sources';
+import { allComps } from '../game/comps-sources';
 import type { RankEntryView } from '../core/rank';
 import type { Settings } from '../core/settings';
 import { createShadowRecorder, SHADOW_ENABLED_KEY, SHADOW_DUMP_KEY, type ShadowRecorder } from '../core/shadow';
@@ -222,7 +222,6 @@ export function mountTrackerWindow(
         comps: allComps({ set: ctx.set.value }),
         set: ctx.set.value,
         supportSets: lean.supportSets,
-        sourceCounts: Object.fromEntries(sourcesFor(ctx.set.value).map((s) => [s.id, s.count])),
         rank: opts.rank ?? null,
         settings: ctx.getSettings(),
         onChangeSet: ctx.changeSet,

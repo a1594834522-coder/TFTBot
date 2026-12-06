@@ -4,7 +4,7 @@
 
 ## 数据和模型
 
-官方模型 `WinRateModelImproved_BoardStrengthEA_TFTSet<N>`，配套 `model_lookupsEA_TFTSet<N>.json`，由 `scripts/season-sync.mjs` 下载（当前 S19，402 维特征）。文件、URL、SHA-256 和 Last-Modified 记录在 `data/metatft-model/manifest.json`，加载时逐文件校验。
+官方模型 `WinRateModelImproved_BoardStrengthEA_TFTSet<N>`，配套 `model_lookupsEA_TFTSet<N>.json`，由 `scripts/season-sync.mjs` 下载。当前内置 S19 的 2026 年 12 月 6 日版，使用 401 维特征。文件、URL、SHA-256 和 Last-Modified 记录在 `data/metatft-model/manifest.json`，加载时逐文件校验。
 
 输入采用官方 live-board 路径：每方 14 个位置，单位、角色、星级 `/4`、费用 `/5`、装备 multi-hot 每件 `.333`、海克斯标签、去重后的羁绊及空位 `-1` 哨兵。共 146 个命名输入，使用第 5 项单场胜率输出。前两项强度输出按该 lookup 的 `m/c` 缩放。
 

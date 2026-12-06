@@ -1,7 +1,7 @@
 {
   "set": 19,
   "evidence": {
-    "lookupSha256": "32ade0ca106718da32689e0a4235471ae058333f2e1a1782d9527f3eb263ebcf",
+    "lookupSha256": "b22c4ef903208dc0afd977d9d83ae5a11ce748262a0ac8d3a0f6eb7747adb2c9",
     "nonPoolSha256": "5fb8518bf59440d0e0575c4bf872b34d2fbb34cfdbcb9a6b9e07092bb497551b",
     "seasonSha256": "0703144c93265c511c8f3c2b60acdee7e4eab1ecb0353e4e48c429c117bda9c3",
     "encoder": "live-board path: unencoded units skip embeddings; traits processed separately"
@@ -34,6 +34,7 @@
     "DA_19_Pentakill_Ghoul",
     "DA_19_Pentakill_Maiden",
     "DA_3StarPyke_InfernalIdol",
+    "DA_Bard19_Meeps",
     "DA_BaronNashor19_Accordian",
     "DA_BaronNashor19_AccordianCombat",
     "DA_BaronNashor19_Banjo",
@@ -63,6 +64,7 @@
     "DA_Sona19_UniqueTraitHistoryOverride",
     "DA_TheTower_TrainingDummy",
     "DA_TrainingDummy",
+    "Meep",
     "TFT19_BaronNashor_Accordion",
     "TFT19_BaronNashor_Banjo",
     "TFT19_BaronNashor_Drum",

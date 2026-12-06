@@ -1,24 +1,24 @@
 {
   "set": 19,
-  "fetchedAt": "2026-12-04T03:21:18.879Z",
+  "fetchedAt": "2026-12-06T15:57:53.566Z",
   "files": {
     "lookups.json": {
       "url": "https://data.metatft.com/model_lookupsEA_TFTSet19.json",
-      "bytes": 89199,
-      "sha256": "32ade0ca106718da32689e0a4235471ae058333f2e1a1782d9527f3eb263ebcf",
-      "lastModified": "Thu, 03 Dec 2026 10:55:19 GMT"
+      "bytes": 89085,
+      "sha256": "b22c4ef903208dc0afd977d9d83ae5a11ce748262a0ac8d3a0f6eb7747adb2c9",
+      "lastModified": "Sun, 06 Dec 2026 09:14:07 GMT"
     },
     "model.json": {
       "url": "https://data.metatft.com/WinRateModelImproved_BoardStrengthEA_TFTSet19/model.json",
       "bytes": 68535,
-      "sha256": "d26746f03261ba9cbf66ebfcfc5a723815950d3e7fc73b6284f7dc172a0c8712",
-      "lastModified": "Thu, 03 Dec 2026 10:55:19 GMT"
+      "sha256": "e053542d567e4246b4e06e90e2ae89a5dcd14b8ef76210aefd86b8d102521ed8",
+      "lastModified": "Sun, 06 Dec 2026 09:14:07 GMT"
     },
     "group1-shard1of1.bin": {
       "url": "https://data.metatft.com/WinRateModelImproved_BoardStrengthEA_TFTSet19/group1-shard1of1.bin",
-      "bytes": 981796,
-      "sha256": "76e305b7ef39fb88d0d1e5f53319771f6860141fe81e023d89c7a8e31453b4e4",
-      "lastModified": "Thu, 03 Dec 2026 10:55:19 GMT"
+      "bytes": 981284,
+      "sha256": "5eddf63af1aec18610dc241a39eabe060bcbfcf2efcc6c0caf178c55f94c58f2",
+      "lastModified": "Sun, 06 Dec 2026 09:14:07 GMT"
     }
   }
 }

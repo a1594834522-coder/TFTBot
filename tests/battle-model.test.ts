@@ -56,11 +56,18 @@ describe('MetaTFT original model and encoding',()=>{
     await expect(loadBattleModel(directory)).rejects.toThrow(/season/);
   });
   it('compacts known unencoded summons exactly like the original source without rejecting a valid board',()=>{
-    const original=board(2),withSummons={...original,units:[{id:'DA_BaronNashor19_Drum',star:0,items:[]},original.units[0],{id:'TFT19_Chogath',star:0,items:[]},original.units[1]]};
+    const original=board(2);
+    const summons=['DA_BaronNashor19_Drum','TFT19_Chogath','DA_Bard19_Meeps','Meep']
+      .map(id=>({id,star:0,items:[]}));
+    const withSummons={...original,units:[original.units[0],...summons,original.units[1]]};
     const encoded=encodeBattleBoard(withSummons,lookup,'player');
-    expect(encoded.unknown).toEqual([]);expect(encoded.modeledUnits).toEqual(original.units);expect(encoded.excludedUnits).toHaveLength(2);
+    expect(encoded.unknown).toEqual([]);
+    expect(encoded.modeledUnits).toEqual(original.units);
+    expect(encoded.excludedUnits).toEqual(summons.map(unit=>unit.id));
     expect(encoded.inputs).toEqual(encodeBattleBoard(original,lookup,'player').inputs);
-    expect(runtime.predict(withSummons,original).winRate).toBeCloseTo(runtime.predict(original,original).winRate,6);
+    const expected=runtime.predict(original,original).winRate;
+    expect(runtime.predict(withSummons,original).winRate).toBeCloseTo(expected,6);
+    expect(runtime.predictCachedBatch([{player:withSummons,opponent:original}])[0].winRate).toBeCloseTo(expected,6);
     expect(()=>runtime.predict({...original,units:[{id:'FUTURE_UNKNOWN_HERO',star:1,items:[]},...original.units]},original)).toThrow(/Unsupported/);
   });
   it('keeps cached unit keys aligned to the compacted slots, even with interleaved and many summons',()=>{

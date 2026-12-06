@@ -1,9 +1,9 @@
 @echo off
 cd /d "%~dp0"
 set "TFTBOT_MONITOR_DIR=%~dp0dist\live-monitor"
-if exist "%~dp0desktop-release\TFTBot-win32-x64\TFTBot.exe" (
-  start "" "%~dp0desktop-release\TFTBot-win32-x64\TFTBot.exe" --reader
-  exit /b
+call npm.cmd run build:desktop
+if errorlevel 1 (
+  pause
+  exit /b 1
 )
-call npm run start -- --reader
-if errorlevel 1 pause
+start "" "%~dp0node_modules\electron\dist\electron.exe" "%~dp0dist\desktop\main.cjs"

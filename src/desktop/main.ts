@@ -16,22 +16,26 @@ import {shopCatalog} from '../game/shop-mechanics';
 import {createBattleService} from './battle-service';
 import {version as applicationVersion} from '../../package.json';
 import {createHash} from 'node:crypto';
-import {createOpponentVisionPilot} from './opponent-vision-pilot';
+import {createLiveHud} from './live-hud';
+import {createLeaderboardService} from './leaderboard-service';
 
 const smoke = process.argv.includes('--smoke');
 const developmentMonitor=process.argv.includes('--dev-monitor');
 const headlessSmoke=smoke&&process.argv.includes('--headless');
+const liveHudSmoke=smoke&&process.argv.includes('--live-hud-smoke');
+const liveMode=!smoke||liveHudSmoke;
 const smokeDir = process.env.TFTBOT_SMOKE_DIR;
 app.setName('TFTBot');
 // Direct Electron file launches otherwise inherit its default application
 // profile. Share the released app's lock/config so a second collector cannot
 // be started accidentally through the normal shortcut.
-if(developmentMonitor&&!smoke)app.setPath('userData',path.join(app.getPath('appData'),'TFTBot'));
+if(!smoke)app.setPath('userData',path.join(app.getPath('appData'),'TFTBot'));
 if(smoke){const profile=path.resolve(smokeDir??app.getPath('temp'),`test-profile-${process.pid}`);mkdirSync(profile,{recursive:true});app.setPath('userData',profile);}
 protocol.registerSchemesAsPrivileged([{ scheme: 'tftbot', privileges: { standard: true, secure: true, supportFetchAPI: true } }]);
 let window: BrowserWindow | null = null;
 let overlayWindow: BrowserWindow | null = null;
 let augmentWindow: BrowserWindow | null = null;
+let liveHud: ReturnType<typeof createLiveHud> | null = null;
 if (!smoke && !app.requestSingleInstanceLock()) app.quit();
 else {
   app.on('second-instance', () => { if (window?.isMinimized()) window.restore(); window?.show(); window?.focus(); });
@@ -45,24 +49,93 @@ app.on('window-all-closed', () => app.quit());
 
 function trusted(event: IpcMainEvent | IpcMainInvokeEvent) {
   const url = new URL(event.senderFrame?.url ?? 'about:blank');
-  if (![window?.webContents, overlayWindow?.webContents, augmentWindow?.webContents].includes(event.sender) || url.protocol !== 'tftbot:' || url.host !== 'app') throw new Error('无效桌面请求');
+  const owned = !!liveHud?.owns(event.sender) || [window?.webContents, overlayWindow?.webContents, augmentWindow?.webContents].includes(event.sender);
+  if (!owned || url.protocol !== 'tftbot:' || url.host !== 'app') throw new Error('无效桌面请求');
+}
+
+async function runLiveHudSmoke(hud: ReturnType<typeof createLiveHud>, forecast: () => { phase: string }) {
+  const readTracker = (code: string) => hud.tracker.webContents.executeJavaScript(code);
+  const readBattle = (code: string) => hud.battle.webContents.executeJavaScript(code);
+  const wait = () => new Promise(resolve => setTimeout(resolve, 125));
+  let ready = false;
+  for (let i = 0; i < 80; i++) {
+    ready = forecast().phase === 'ready' &&
+      await readTracker("document.querySelector('[data-live-tracker]')?.dataset.complete === 'true'") &&
+      await readBattle("Array.from(document.querySelectorAll('[data-player-winrate]')).some(r => r.textContent.includes('%'))");
+    if (ready) break;
+    await wait();
+  }
+  if (!ready) throw new Error('局内记牌与逐对手胜率未就绪');
+  if (BrowserWindow.getAllWindows().length !== 2 || hud.tracker.isFocusable() || hud.battle.isFocusable()) {
+    throw new Error('局内模式存在抢焦点窗口');
+  }
+  if (hud.tracker.getBounds().height !== 42) throw new Error('记牌器启动时未收起');
+  hud.expandForSmoke();
+  let unit = '';
+  for (let i = 0; i < 20 && !unit; i++) {
+    unit = await readTracker("document.querySelector('[data-tracker-unit]')?.dataset.trackerUnit ?? ''");
+    if (!unit) await wait();
+  }
+  if (!unit || await readTracker("document.querySelectorAll('[data-tracker-unit]').length") !== shopCatalog.length) {
+    throw new Error('未选阵时无法查全场牌池');
+  }
+  await readTracker("document.querySelector('[data-tracker-unit]').click()");
+  await wait();
+  const detail = await readTracker("document.querySelector('[data-live-tracker-detail]')?.textContent ?? ''");
+  if (!detail.includes('池中') || !detail.includes('自有')) throw new Error('目标持牌详情缺失');
+  if (smokeDir) {
+    const expandedCapture = await hud.tracker.webContents.capturePage(undefined, { stayHidden:true, stayAwake:true });
+    await fs.writeFile(path.join(smokeDir, 'live-tracker-expanded.png'), expandedCapture.toPNG());
+  }
+  await readTracker("document.querySelector('[data-live-tracker-detail] button').click()");
+  hud.collapse();
+  await wait();
+  const pinned = await readTracker(`Array.from(document.querySelectorAll('[data-tracked-unit]')).some(r => r.dataset.trackedUnit === ${JSON.stringify(unit)})`);
+  if (!pinned || hud.tracker.getBounds().height !== 42) throw new Error('记牌器收起后置顶失效');
+  const badge = await readBattle("Array.from(document.querySelectorAll('[data-player-winrate]')).map(r => ({id:r.dataset.playerWinrate,top:r.style.top,left:r.style.left,text:r.textContent}))");
+  if (!badge.some((row: { id: string; top: string; left: string }) => row.id === '协议对手#002' && row.top === '25%' && row.left === '94%')) {
+    throw new Error('对手胜率角标未按身份和画面位置对齐');
+  }
+  if (smokeDir) {
+    const photo = await hud.battle.webContents.capturePage(undefined, { stayHidden: true, stayAwake: true });
+    if (photo.toBitmap()[3] !== 0) throw new Error('对手胜率叠加层背景不透明');
+    await fs.writeFile(path.join(smokeDir, 'live-battle.png'), photo.toPNG());
+    await fs.writeFile(path.join(smokeDir, 'live-tracker.png'), (await hud.tracker.webContents.capturePage(undefined, {stayHidden:true,stayAwake:true})).toPNG());
+    await fs.writeFile(path.join(smokeDir, 'live-hud-checks.json'), JSON.stringify({ badge, pinned, forecast: forecast() }, null, 2));
+  }
+  hud.sync(null, false);
+  if (hud.tracker.isVisible() || hud.battle.isVisible()) throw new Error('切出游戏后局内浮窗仍可见');
+  console.log('LIVE_HUD_SMOKE_PASS');
 }
 
 async function start() {
   let selectedComp: ReturnType<typeof resolveSelectedComp> = null;
   const nativeSmoke = process.argv.includes('--native-smoke');
-  let vision:ReturnType<typeof createOpponentVisionPilot>|null=null;
+  let leaderboard:ReturnType<typeof createLeaderboardService>|null=null;
   const monitorDirectory=path.resolve(process.env.TFTBOT_MONITOR_DIR||path.join(app.getPath('userData'),'live-monitor'));
   const monitor = !smoke ? createLiveMonitor(monitorDirectory,{detailed:developmentMonitor}) : null;
   monitor?.note('app-runtime',{development:developmentMonitor,version:applicationVersion,pid:process.pid,executable:app.getPath('exe'),appPath:app.getAppPath(),userData:app.getPath('userData'),
     ...(developmentMonitor?{mainSha256:createHash('sha256').update(await fs.readFile(__filename)).digest('hex')}:{}),versions:{electron:process.versions.electron,node:process.versions.node,chrome:process.versions.chrome}});
-  const battles=createBattleService(value=>{for(const target of [window,overlayWindow,augmentWindow])if(target&&!target.isDestroyed())target.webContents.send('desktop:battle:update',value);syncAugmentLayer(reader.snapshot());monitor?.note('battle-forecast',value);},developmentMonitor?event=>monitor?.note('decision-diagnostic',event):undefined);
-  const reader = createNativeReader(status => { updateBattles(status); for (const target of [window, overlayWindow, augmentWindow]) if (target && !target.isDestroyed()) target.webContents.send('desktop:reader:update', status); syncAugmentLayer(status); monitor?.status(status); }, { onNativeLog: message=>monitor?.note('native-overlay',message), onPacket: (payload, accepted) => {monitor?.packet(payload,accepted);vision?.packet(payload);}, cacheRoot: path.join(path.dirname(app.getPath('exe')), 'resources', 'tftbot-native'), ...(nativeSmoke ? { testMode: true, channel: process.env.TFTBOT_TEST_CHANNEL } : {}) });
-  function runtimeStatus(){const status=reader.snapshot();if(vision)status.opponentVision=vision.state();return status;}
-  function updateBattles(status:ReturnType<typeof reader.snapshot>){if(vision)status.opponentVision=vision.state();battles.update(status,vision?.prior(status));}
-  if(developmentMonitor&&process.env.TFTBOT_VISION_CALIBRATION&&!smoke)vision=createOpponentVisionPilot(process.env.TFTBOT_VISION_CALIBRATION,()=>reader.snapshot(),()=>{
-    const status=runtimeStatus();updateBattles(status);for(const target of [window,overlayWindow,augmentWindow])if(target&&!target.isDestroyed())target.webContents.send('desktop:reader:update',status);syncAugmentLayer(status);
-  },data=>monitor?.note('opponent-vision',data));
+  const battles=createBattleService(value=>{for(const target of [window,overlayWindow,augmentWindow])if(target&&!target.isDestroyed())target.webContents.send('desktop:battle:update',value);liveHud?.send('desktop:battle:update',value);syncAugmentLayer(reader.snapshot());monitor?.note('battle-forecast',value);},developmentMonitor?event=>monitor?.note('decision-diagnostic',event):undefined);
+  const reader = createNativeReader(status => { publishReader(status); monitor?.status(status); }, { onNativeLog: message=>monitor?.note('native-overlay',message), onPacket: (payload, accepted) => monitor?.packet(payload,accepted), cacheRoot: path.join(path.dirname(app.getPath('exe')), 'resources', 'tftbot-native'), ...(nativeSmoke ? { testMode: true, channel: process.env.TFTBOT_TEST_CHANNEL } : {}) });
+  function gameStatus(status: ReturnType<typeof reader.snapshot>) {
+    if (leaderboard) status.opponentVision = leaderboard.state();
+    else if (liveHudSmoke) {
+      const opponents = status.tracker?.snapshot?.players.filter(p => !p.isLocal && p.health > 0) ?? [];
+      status.opponentVision = { round: status.cards.round ?? null, at: Date.now(), message: '测试头像', candidates: [],
+        rows: opponents.map((p, i) => ({ id: p.name, x: .94, y: .25 + .07 * i })) };
+    }
+    return status;
+  }
+  function runtimeStatus(){return gameStatus(reader.snapshot());}
+  function updateBattles(status:ReturnType<typeof reader.snapshot>){battles.update(gameStatus(status));}
+  function publishReader(status: ReturnType<typeof reader.snapshot>) {
+    updateBattles(status);
+    for (const target of [window, overlayWindow, augmentWindow]) if (target && !target.isDestroyed()) target.webContents.send('desktop:reader:update', status);
+    liveHud?.send('desktop:reader:update', status);
+    liveHud?.status(status.phase==='receiving'?'F8 记牌器 · Ctrl+Shift+F8 显隐':status.message);
+    syncAugmentLayer(status);
+  }
   const battleFreshnessTimer=setInterval(()=>{const status=runtimeStatus();updateBattles(status);syncAugmentLayer(status);},1000);
   let capturedLiveView = false;
   const monitorTimer = monitor ? setInterval(async () => {
@@ -79,11 +152,39 @@ async function start() {
       }catch(error){monitor.note('renderer-health-error',String(error));}
     }
   }, 5000) : null;
-  app.once('before-quit', event => { event.preventDefault();vision?.dispose();clearInterval(battleFreshnessTimer);battles.dispose(); if(monitorTimer) clearInterval(monitorTimer); reader.dispose().then(()=>monitor?.flush()).finally(() => app.quit()); });
+  app.once('before-quit', event => { event.preventDefault();leaderboard?.dispose();liveHud?.dispose();clearInterval(battleFreshnessTimer);battles.dispose(); if(monitorTimer) clearInterval(monitorTimer); reader.dispose().then(()=>monitor?.flush()).finally(() => app.quit()); });
   ipcMain.handle('desktop:battle:snapshot',event=>{trusted(event);return battles.snapshot();});
   ipcMain.handle('desktop:reader:start', async event => { trusted(event); return reader.start(); });
   ipcMain.handle('desktop:reader:stop', event => { trusted(event); reader.stop(); });
   ipcMain.handle('desktop:reader:snapshot', event => { trusted(event); return runtimeStatus(); });
+  const rendererRoot = path.join(__dirname, 'renderer');
+  protocol.handle('tftbot', (request) => {
+    const url = new URL(request.url);
+    const file = path.resolve(rendererRoot, '.' + decodeURIComponent(url.pathname));
+    const relative = path.relative(rendererRoot, file);
+    if (url.host !== 'app' || relative.startsWith('..') || path.isAbsolute(relative)) return new Response('Not found', { status: 404 });
+    return net.fetch(pathToFileURL(file).toString());
+  });
+  session.defaultSession.setPermissionRequestHandler((_contents, _permission, callback) => callback(false));
+  if (liveMode) {
+    ipcMain.handle('desktop:live-tracker', (event, action) => {
+      trusted(event);
+      if (action === 'snapshot') return liveHud!.expanded();
+      if (action === 'collapse') return liveHud!.collapse();
+      throw new Error('无效记牌器操作');
+    });
+    liveHud = createLiveHud(() => { reader.stop(); void reader.start(); }, smoke, headlessSmoke);
+    await liveHud.ready;
+    monitor?.note('live-hud-ready',{tracker:'live-tracker',battle:'live-battle',desktopWindow:false});
+    if (!liveHudSmoke) leaderboard = createLeaderboardService(reader.snapshot, () => publishReader(reader.snapshot()),
+      detail => monitor?.note('leaderboard', { detail }));
+    await reader.start();
+    if (liveHudSmoke) {
+      await runLiveHudSmoke(liveHud, () => battles.snapshot());
+      app.quit();
+    }
+    return;
+  }
   let locked = false, collapsed = false;
   const overlayState = () => ({ visible: !!overlayWindow?.isVisible(), locked, collapsed });
   const publishOverlay = () => { for (const target of [window, overlayWindow]) if (target && !target.isDestroyed()) target.webContents.send('desktop:overlay:state', overlayState()); };
@@ -118,6 +219,14 @@ async function start() {
   }
   app.once('will-quit', () => globalShortcut.unregisterAll());
   function syncAugmentLayer(status: ReturnType<typeof reader.snapshot>) {
+    if (liveHud) {
+      const local = status.tracker?.snapshot?.players.find(p => p.isLocal && p.health > 0);
+      const gameActive = status.phase === 'receiving' && !!local && (liveHudSmoke || leaderboard?.foreground());
+      const bounds = !gameActive ? null : liveHudSmoke ? screen.getPrimaryDisplay().bounds
+        : status.gameBounds ? screen.screenToDipRect(null, status.gameBounds) : null;
+      liveHud.sync(bounds, !!gameStatus(status).opponentVision?.rows.length);
+      return;
+    }
     if (!augmentWindow || augmentWindow.isDestroyed()) return;
     const bounds = nativeSmoke ? screen.getPrimaryDisplay().bounds : status.gameBounds ? screen.screenToDipRect(null, status.gameBounds) : null;
     const shopVisible=status.cards.shopVisible!==false;
@@ -127,15 +236,6 @@ async function start() {
     if (['x','y','width','height'].some(k => prev[k as keyof typeof prev] !== bounds[k as keyof typeof bounds])) augmentWindow.setBounds(bounds);
     if(!headlessSmoke)augmentWindow.showInactive();
   }
-  const rendererRoot = path.join(__dirname, 'renderer');
-  protocol.handle('tftbot', (request) => {
-    const url = new URL(request.url);
-    const file = path.resolve(rendererRoot, '.' + decodeURIComponent(url.pathname));
-    const relative = path.relative(rendererRoot, file);
-    if (url.host !== 'app' || relative.startsWith('..') || path.isAbsolute(relative)) return new Response('Not found', { status: 404 });
-    return net.fetch(pathToFileURL(file).toString());
-  });
-  session.defaultSession.setPermissionRequestHandler((_contents, _permission, callback) => callback(false));
   const storage = createFileStorage(path.join(app.getPath('userData'), 'preferences.json'));
   if(process.argv.includes('--clear-selection'))await storage.removeItem('tftbot:desktop:selected-comp');
   try { selectedComp = resolveSelectedComp(await storage.getItem('tftbot:desktop:selected-comp')); } catch { /* stale season selection */ }

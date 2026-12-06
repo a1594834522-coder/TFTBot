@@ -12,3 +12,13 @@ it('keeps per-opponent predictions separate from a candidate-weighted headline a
   forecast.weightSource='uniform' as any;forecast.winRate=.5;
   const fallback=await render();expect(fallback).not.toMatch(/<b\b[^>]*>50%<\/b>/);expect(fallback).toContain('20%');
 });
+
+it('shows a missing prediction and drops a stale avatar mapping in the game HUD',async()=>{
+  const status: ReaderStatus={phase:'receiving',lastFrameAt:Date.now(),message:'test',transport:'original-native',testMode:true,frames:1,
+    cards:{round:'4-1',shop:[],augments:[],pickedAugment:null,shopReady:false,augmentsReady:false},
+    opponentVision:{round:'4-1',at:Date.now(),message:'test',rows:[{id:'a',x:.95,y:.4}],candidates:[]}};
+  const render=()=>renderToString(createSSRApp({render:()=>h(BattleGameAnchors,{status,forecast:null,showHeadline:false})}));
+  expect(await render()).toMatch(/data-player-winrate="a"[^>]*><b[^>]*>—/);
+  status.opponentVision!.at-=7000;
+  expect(await render()).not.toContain('data-player-winrate');
+});

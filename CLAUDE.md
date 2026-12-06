@@ -6,7 +6,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 TFTBot 是 TypeScript + Vue 3 写的 Windows 云顶之弈（TFT）桌面助手，Electron 独立运行。阵容、海克斯评级和胜率模型都来自 MetaTFT（官网 / Blitz 阵容已删除），只支持最新赛季（当前 S19，同一时间只保留一个赛季），所有显示名称用中文。仓库里有两代代码：
 
-- **当前产品：独立桌面版**，代码在 `src/desktop/`、`src/recognition/`、`src/decision/`、`src/game/`，用 `npm start` / `npm run build:desktop` 构建。
+- **当前产品：独立局内版**，代码在 `src/desktop/`、`src/recognition/`、`src/decision/`、`src/game/`，用 `npm start` / `npm run build:desktop` 构建。
 - **旧版：宿主扩展版**，代码在 `src/core/`、`src/app/`、`src/boot/`、`src/windows/`、`src/ui/`，用 `npm run build`（core/ui/boot 三个 chunk）和 `demo*` 构建。README 里的“架构 / 命令接口 / 二次开发”和 `docs/IPC-COMMANDS.md`、`docs/BUILD-VARIANTS.md` 讲的都是这一代。`src/game/` 和 `src/core/` 的一部分（`events.ts`、`metatft.ts`）两代共用。
 
 ## 常用命令
@@ -37,8 +37,8 @@ npm run metatft:sync      # 更新 MetaTFT 阵容 / 前期快照（需先 npx vi
 
 - **原生采集**：`native-reader.ts` 负责 fork `native-reader-worker`（订阅原版 GEP 原生事件）和 `scoreboard-worker`（全场持牌）。事件交给 `src/recognition/original-events.ts` 的 reducer 处理，产出 `ReaderStatus`（定义在 `src/recognition/status.ts`）。
 - **计算进程**：`battle-service.ts` 负责 fork `battle-worker`。调度方式是“只算最新状态”：旧请求的结果按 id 和 key 丢弃，进程崩溃时退避重启。worker 里加载 `data/metatft-model`（MetaTFT 的 tfjs 胜率模型），只做单场胜率预测。
-- **对手视觉试点**：`opponent-vision-pilot.ts`，只在 `--dev-monitor` 模式下且设置了 `TFTBOT_VISION_CALIBRATION` 时启用。
-- 主进程每 1 秒、以及每次采集更新时重新计算，并把结果推给三个窗口。
+- **对手头像**：`leaderboard-service.ts` 检查游戏前台窗口并裁取右侧名单，`leaderboard-reader.ps1` 调用本机 Windows OCR，`leaderboard.ts` 用玩家名单确认身份并跟踪头像位置。
+- 主进程自动连接采集，将全场持牌和逐对手预测推给局内浮窗。仅前台游戏中的存活玩家显示角标。
 
 ### 窗口和渲染
 
@@ -46,9 +46,9 @@ npm run metatft:sync      # 更新 MetaTFT 阵容 / 前期快照（需先 npx vi
 
 | 窗口 | URL | 组件 |
 | --- | --- | --- |
-| 主窗口 | `tftbot://app/index.html` | `DesktopApp.vue` |
-| 局内浮窗（F8 显隐，Ctrl+Shift+F8 鼠标穿透） | `#overlay` | `OverlayApp.vue` |
-| 贴合游戏窗口的透明层（海克斯评级、商店高亮） | `#augment-overlay` | `AugmentOverlayApp.vue` |
+| 局内记牌器（F8 展开，Ctrl+Shift+F8 控制显示） | `#live-tracker` | `LiveTrackerApp.vue` |
+| 贴合游戏窗口的对手胜率层 | `#live-battle` | `LiveBattleApp.vue` |
+| 旧版冒烟测试窗口 | `tftbot://app/index.html`、`#overlay`、`#augment-overlay` | `DesktopApp.vue`、`OverlayApp.vue`、`AugmentOverlayApp.vue` |
 
 `#overlay-design` 是浮窗设计预览页。页面通过自定义协议 `tftbot://app/` 加载，权限请求一律拒绝。
 
@@ -72,7 +72,7 @@ npm run metatft:sync      # 更新 MetaTFT 阵容 / 前期快照（需先 npx vi
 ## 产品边界（改动前必须了解）
 
 - **智能建议已移除。** 2026-10-21 暂停，2026-12-04 从代码树删除：阵容推荐、早期留牌、自动过渡、`direction-*`、`strategic-*`、`search-holds` 等。恢复点见 `archive/decision-assist/README.md`。**没有重新讨论之前，不要恢复任何跨阵容的自动决策。**
-- 阵容主线由玩家手选。数据更新不能替玩家切换主线、过渡或高亮。
+- 局内版启动后驻留托盘。记牌器支持按费用查牌和置顶单个棋子，胜率按对手头像显示。
 - 程序不执行任何游戏操作（买牌、刷新、装备、摆位）。
 - 发布说明和文档要把“工程验证”和“实战/排位收益”分开写，不能宣称能上分。
 
@@ -87,9 +87,9 @@ npm run metatft:sync      # 更新 MetaTFT 阵容 / 前期快照（需先 npx vi
 ## 运行环境
 
 - 原生采集依赖本机 `E:/amumu`（`resources/apps/amumu.bin` 等原版组件）。仓库不分发这些二进制。打包和原生测试只能在 Windows x64 上跑。macOS 上可以跑 vitest、typecheck 和构建。
-- 主进程启动参数：`--smoke`、`--headless`（冒烟测试）；`--dev-monitor`（开发记录版，详细日志）；`--reader`、`--background`；`--overlay`；`--native-smoke`、`--provider-smoke`；`--clear-selection`。
+- 主进程启动参数：`--dev-monitor`（开发记录版，详细日志）；`--smoke`、`--headless`、`--live-hud-smoke`、`--native-smoke`、`--provider-smoke`（冒烟测试）。
 - 开发记录版：`启动开发记录版.cmd` 调用 `scripts/start-development.ps1`，先构建，再关掉本项目的旧实例，然后以 `--dev-monitor` 启动。日志写到 `dist/live-monitor/dev-<时间>/`，可以用 `scripts/replay-live-trace.mjs`、`audit-live-log.mjs` 分析。详见 `docs/DEVELOPMENT-LOGGING.md`。
-- 相关环境变量：`TFTBOT_MONITOR_DIR`、`TFTBOT_SMOKE_DIR`、`TFTBOT_SMOKE_EXE`（对打包后的 exe 跑冒烟）、`TFTBOT_TEST_CHANNEL`、`TFTBOT_VISION_CALIBRATION`。
+- 相关环境变量：`TFTBOT_MONITOR_DIR`、`TFTBOT_SMOKE_DIR`、`TFTBOT_SMOKE_EXE`（对打包后的 exe 跑冒烟）、`TFTBOT_TEST_CHANNEL`。
 
 ## 测试
 

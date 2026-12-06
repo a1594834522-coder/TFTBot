@@ -11,7 +11,7 @@ export function overlayModel(status:ReaderStatus|null,now=Date.now()) {
   const complete=!!alive.length && fresh && alive.every(p=>p.placements!==undefined && p.coverage!=='partial' && p.champions.every(c=>shopCatalog.some(h=>h.character_id===normalizeShopHero(c.name))));
   const pool=analyzePool(snapshot?.ownedByName??{},shopCatalog,{pool:currentPool,normalizeName:normalizeShopHero});
   const level=Number.isInteger(status?.cards.level)&&status!.cards.level!>=1&&status!.cards.level!<=11?status!.cards.level:null;
-  return {complete,fresh,level,card(id:string){
+  return {complete,fresh,level,pool,card(id:string){
     const canonical=normalizeShopHero(id),hero=dataset.characterById(canonical);
     const row=pool.find(r=>r.champion===canonical);
     const availability=shopAvailability(status,canonical,now),ready=complete&&!!level&&!!row?.tier;

@@ -1,20 +1,20 @@
 # TFTBot
 
-TypeScript / Vue 重构的独立 Windows 云顶助手，直接打开桌面窗口。
+TFTBot 是 Windows 云顶对局助手。启动后进入系统托盘，进入游戏后自动显示透明记牌器和对手胜率。当前赛季为 S19。
 
-默认使用 **MetaTFT** 阵容与海克斯评级。只保留最新赛季（当前 S19），英雄、阵容、装备、羁绊和海克斯名称统一中文。海克斯评级属于作者建议，不等同于统计胜率。
+双击 [启动TFTBot.cmd](启动TFTBot.cmd) 构建并启动，也可以运行便携包中的 `TFTBot.exe`。
 
-双击 [启动TFTBot.cmd](启动TFTBot.cmd)，或运行已打包的 `desktop-release/TFTBot-win32-x64/TFTBot.exe`。请保留整个发布文件夹。
-
-1.14.0 切换到 S19：英雄、羁绊、装备、海克斯、牌池、商店概率、胜率模型和 MetaTFT 阵容全部换成新赛季；记牌器支持 7 费英雄（占 5 费档位），去掉仙灵相关显示。已暂停的智能建议代码从当前代码树移除。详见 [版本说明](docs/RELEASE-1.14.0.md)。
+- **F8** 展开或收起记牌器。展开后可以按费用查牌、查看其他玩家持有量并置顶要追的英雄。
+- **Ctrl+Shift+F8** 显示或隐藏局内浮窗。收起时记牌器和胜率角标均可鼠标穿透。
+- **右侧头像胜率** 表示以自己目前的棋盘迎战该玩家的预测胜率。 `≈` 表示局面数据有缺项，`—` 表示暂时无法估计。
 
 ```bash
-npm start              # 构建并打开独立桌面窗口
-npm run pack:desktop   # 生成独立 staging 便携包，不覆盖正在运行的版本
-npm run test:desktop   # 真实 Electron 窗口冒烟检查
+npm start
+npm run pack:desktop
+npm run test:recognition:native -- --live-hud-smoke --headless
 ```
 
-提供 MetaTFT 阵容浏览与手选主线、全场记牌器与下一张刷牌预算、局内记牌浮窗、海克斯评级与商店目标高亮叠加层，以及单场胜率参考。阵容由玩家手选，程序不做跨阵容的自动建议。对局采集依赖本机 `E:/amumu` 的原生组件，仓库不分发原版二进制；无需打开原版前端。当前不执行自动买牌、刷新或摆位。详见 [原生采集验证记录](docs/ORIGINAL-RECOGNITION.md) 与 [功能路线](docs/FEATURE-ROADMAP.md)。
+对局采集依赖本机 `E:/amumu` 原生组件，头像定位使用 Windows 本地 OCR 识别游戏右侧玩家名单。等待索引时，记牌器会标出池数暂缺。 [原生采集记录](docs/ORIGINAL-RECOGNITION.md)
 
 以下同时保留宿主扩展的开发说明；独立桌面版不需要原阿木木客户端。
 

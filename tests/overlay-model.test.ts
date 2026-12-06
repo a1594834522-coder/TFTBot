@@ -2,6 +2,7 @@ import {expect,it} from 'vitest';
 import {createSSRApp,h} from 'vue';
 import {renderToString} from 'vue/server-renderer';
 import {overlayModel} from '../src/game/overlay-model';
+import {liveTracker} from '../src/game/live-tracker';
 import {estimateRoll} from '../src/game/roll-odds';
 import {analyzePool} from '../src/game/cardTracker';
 import {currentPool,normalizeShopHero,shopCatalog,tierOdds} from '../src/game/shop-mechanics';
@@ -10,6 +11,23 @@ import {resolveSelectedComp} from '../src/game/selected-comp';
 import type {ReaderStatus} from '../src/recognition/status';
 import CompanionOverlay from '../src/desktop/CompanionOverlay.vue';
 function status():ReaderStatus{return {phase:'receiving',message:'test',transport:'original-native',testMode:true,frames:1,lastFrameAt:Date.now(),cards:{shop:[],augments:[],pickedAugment:null,shopReady:true,augmentsReady:false,level:6},tracker:{revision:1,snapshot:buildSnapshot([{summoner:'A',health:100}],[{summoner:'A',champions:[{name:'DA_Annie19',level:2}]}])}};}
+it('局内记牌可直接查全赛季英雄，提示差一张升星并合计其他玩家持牌',()=>{
+  const s=status(),id='DA_Annie19';
+  s.tracker!.snapshot=buildSnapshot(
+    [{summoner:'本方',health:100,is_locale:true},{summoner:'对手',health:90},{summoner:'淘汰',health:0}],
+    [{summoner:'本方',champions:[{name:id,level:1},{name:id,level:1}]},
+      {summoner:'对手',champions:[{name:id,level:2}]},{summoner:'淘汰',champions:[{name:id,level:3}]}],
+  );
+  const view=liveTracker(s,['DA_Sona19']);
+  expect(view.rows).toHaveLength(shopCatalog.length);
+  expect(view.focus.map(card=>card.id)).toEqual(['DA_Sona19',id]);
+  expect(view.rows.find(card=>card.id===id)).toMatchObject({
+    own:2,remaining:20,holders:[{name:'本方',copies:2},{name:'对手',copies:3}],
+  });
+  expect(liveTracker(s,[],s.lastFrameAt!+16000).rows.find(card=>card.id===id)).toMatchObject({
+    own:0,holders:[],remaining:undefined,
+  });
+});
 it('头像剩余数与全场牌池一致，金币使用真实等级；无等级不假设8级',()=>{
   const s=status(),m=overlayModel(s),card=m.card('DA_Annie19');
   expect(m.complete).toBe(true);expect(card.remaining).toBe(22);expect(card.result?.meanGold).toBeGreaterThan(0);

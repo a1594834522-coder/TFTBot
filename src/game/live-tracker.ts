@@ -1,0 +1,44 @@
+import type { ReaderStatus } from '../recognition/status';
+import { overlayModel } from './overlay-model';
+import { normalizeShopHero, shopCatalog } from './shop-mechanics';
+import { dataset } from './tft-data';
+import { shopAvailability } from './shop-availability';
+
+const names = new Map(shopCatalog.map(hero => {
+  const champion = dataset.characterById(hero.character_id);
+  const base = champion?.display_name ?? hero.character_id;
+  const shared = shopCatalog.some(other => other.character_id !== hero.character_id && other.display_name === base);
+  const origin = shared && champion?.trait_ids[0] ? dataset.trait(champion.trait_ids[0])?.display_name : undefined;
+  return [hero.character_id, origin ? `${base} · ${origin}` : base];
+}));
+
+export function liveTracker(status: ReaderStatus | null, pinned: string[], now = Date.now()) {
+  const model = overlayModel(status, now);
+  const players = model.fresh ? status?.tracker?.snapshot?.players.filter(p => p.health > 0) ?? [] : [];
+  const rosters = players.map(player => {
+    const owned = new Map<string, number>();
+    for (const champion of player.champions) {
+      const id = normalizeShopHero(champion.name);
+      owned.set(id, (owned.get(id) ?? 0) + champion.copies);
+    }
+    return { player, owned };
+  });
+  const rows = model.pool.map(row => {
+    const id = row.champion;
+    const holders = rosters.flatMap(({ player, owned }) => {
+      const copies = owned.get(id);
+      return copies ? [{ id: player.name, name: player.summoner, local: !!player.isLocal, copies }] : [];
+    });
+    const own = holders.find(holder => holder.local)?.copies ?? 0;
+    const tracked = pinned.includes(id);
+    return {
+      id, name: names.get(id) ?? id, cost: row.cost ?? 0,
+      remaining: model.complete ? row.remaining : undefined,
+      availability: shopAvailability(status, id, now), own, holders, tracked,
+    };
+  });
+  const focus = rows.filter(card => card.tracked || card.own === 2 || card.own === 8)
+    .sort((a, b) => Number(b.tracked) - Number(a.tracked) || b.own - a.own || b.cost - a.cost)
+    .slice(0, 6);
+  return { complete: model.complete, rows, focus };
+}

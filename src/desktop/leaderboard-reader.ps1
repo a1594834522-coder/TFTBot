@@ -1,0 +1,88 @@
+$ErrorActionPreference = 'Stop'
+[Console]::InputEncoding = [Text.UTF8Encoding]::new($false)
+[Console]::OutputEncoding = [Text.UTF8Encoding]::new($false)
+
+Add-Type -AssemblyName System.Runtime.WindowsRuntime
+Add-Type -TypeDefinition @'
+using System;
+using System.Runtime.InteropServices;
+using System.Text;
+public static class TftForeground {
+    [DllImport("user32.dll")] public static extern IntPtr GetForegroundWindow();
+    [DllImport("user32.dll", CharSet=CharSet.Unicode)] public static extern int GetWindowText(IntPtr handle, StringBuilder text, int size);
+    [DllImport("user32.dll", CharSet=CharSet.Unicode)] public static extern int GetClassName(IntPtr handle, StringBuilder text, int size);
+}
+'@
+
+$ocrType = [Windows.Media.Ocr.OcrEngine, Windows.Foundation, ContentType=WindowsRuntime]
+$decoderType = [Windows.Graphics.Imaging.BitmapDecoder, Windows.Foundation, ContentType=WindowsRuntime]
+$bitmapType = [Windows.Graphics.Imaging.SoftwareBitmap, Windows.Foundation, ContentType=WindowsRuntime]
+$resultType = [Windows.Media.Ocr.OcrResult, Windows.Foundation, ContentType=WindowsRuntime]
+$streamType = [Windows.Storage.Streams.InMemoryRandomAccessStream, Windows.Storage.Streams, ContentType=WindowsRuntime]
+$writerType = [Windows.Storage.Streams.DataWriter, Windows.Storage.Streams, ContentType=WindowsRuntime]
+$asTask = [System.WindowsRuntimeSystemExtensions].GetMethods() | Where-Object {
+    $_.Name -eq 'AsTask' -and $_.IsGenericMethodDefinition -and $_.GetParameters().Count -eq 1 -and
+    $_.GetParameters()[0].ParameterType.Name -eq 'IAsyncOperation`1'
+} | Select-Object -First 1
+$ocr = $ocrType::TryCreateFromUserProfileLanguages()
+
+function Wait-WinRT($operation, [Type]$result) {
+    $task = $asTask.MakeGenericMethod($result).Invoke($null, @($operation))
+    return $task.GetAwaiter().GetResult()
+}
+
+function Get-GameWindow {
+    $handle = [TftForeground]::GetForegroundWindow()
+    $title = [Text.StringBuilder]::new(256)
+    $class = [Text.StringBuilder]::new(256)
+    [void][TftForeground]::GetWindowText($handle, $title, $title.Capacity)
+    [void][TftForeground]::GetClassName($handle, $class, $class.Capacity)
+    if ($title.ToString().Trim() -eq 'TFT' -and $class.ToString() -eq 'UnrealWindow') {
+        return $handle.ToInt64().ToString()
+    }
+    return $null
+}
+
+function Read-Names([string]$png) {
+    if ($null -eq $ocr) { throw 'Windows OCR is unavailable' }
+    $stream = [Activator]::CreateInstance($streamType)
+    $writer = [Activator]::CreateInstance($writerType, @($stream))
+    $bitmap = $null
+    try {
+        $writer.WriteBytes([Convert]::FromBase64String($png))
+        [void](Wait-WinRT ($writer.StoreAsync()) ([uint32]))
+        [void]$writer.DetachStream()
+        $stream.Seek(0)
+        $decoder = Wait-WinRT ($decoderType::CreateAsync($stream)) $decoderType
+        $bitmap = Wait-WinRT ($decoder.GetSoftwareBitmapAsync()) $bitmapType
+        $result = Wait-WinRT ($ocr.RecognizeAsync($bitmap)) $resultType
+        foreach ($line in $result.Lines) {
+            foreach ($word in $line.Words) {
+                $box = $word.BoundingRect
+                @{ text = $word.Text; x = $box.X; y = $box.Y; width = $box.Width; height = $box.Height }
+            }
+        }
+    } finally {
+        if ($null -ne $bitmap) { $bitmap.Dispose() }
+        $writer.Dispose()
+        $stream.Dispose()
+    }
+}
+
+while ($null -ne ($line = [Console]::ReadLine())) {
+    $id = $null
+    try {
+        $request = ConvertFrom-Json -InputObject $line
+        $id = $request.id
+        if ($request.action -eq 'foreground') {
+            $result = @{ id = $id; window = Get-GameWindow }
+        } elseif ($request.action -eq 'recognize' -and $request.png) {
+            $result = @{ id = $id; words = @(Read-Names $request.png) }
+        } else {
+            throw 'Unknown leaderboard request'
+        }
+    } catch {
+        $result = @{ id = $id; error = $_.Exception.Message }
+    }
+    [Console]::WriteLine((ConvertTo-Json -InputObject $result -Compress -Depth 5))
+}

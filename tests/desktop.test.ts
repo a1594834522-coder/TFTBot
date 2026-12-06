@@ -34,6 +34,10 @@ describe('MetaTFT 海克斯评级', () => {
     const current = await render(19);
     expect(current).toContain('不等同于统计胜率');
     expect(current).toContain('data-rating="S"');
+    const riotIcons = 'https://ddragon.leagueoflegends.com/cdn/16.23.1/img/tft-augment/';
+    expect(current).toContain(`src="${riotIcons}DA_TheDrop.png"`);
+    expect(current).toContain(`src="${riotIcons}DA_TheDropGold.png"`);
+    expect(current).toContain(`src="${riotIcons}DA_TheTraitTree.png"`);
     const old = await render(16);
     expect(old).toContain('当前快照适用于 S19');
     expect(old).not.toContain('data-rating=');

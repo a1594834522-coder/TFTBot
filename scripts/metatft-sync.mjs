@@ -20,6 +20,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
+import { buildUnitPopularity } from './unit-popularity.mjs';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const args = process.argv.slice(2);
@@ -132,6 +133,8 @@ try {
   fs.writeFileSync(outFile, JSON.stringify(payload, null, pretty ? 2 : 0) + '\n');
   log(`写入 ${outFile}（${(fs.statSync(outFile).size / 1024).toFixed(1)} KB）`);
   for (const [s, list] of Object.entries(grouped)) log(`  set ${s}: ${list.length} 套`);
+  const popularity = buildUnitPopularity(root);
+  log(`hero order: ${popularity.units} units -> data/unit-popularity.json`);
   if (summaryOnly) process.exit(0);
 
   // —— 前期棋盘聚类（early-comps）：单独一个文件，按赛季归档 ——

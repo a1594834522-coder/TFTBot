@@ -1,7 +1,7 @@
 import { parseGameEvent, AugmentsPayload, type ShopPayload } from '../core/events';
 import { z } from 'zod';
 import { ChampionPlacement } from '../core/events';
-import { mapScoreboard,ScoreboardCalibration,scoreboardRosterKey } from './scoreboard';
+import { mapScoreboard,parseScoreboard,ScoreboardCalibration,scoreboardRosterKey } from './scoreboard';
 import { dataset } from '../game/tft-data';
 import { bundledAugmentTiers } from '../game/metatft-augments';
 import { chineseName } from '../game/names';
@@ -34,6 +34,8 @@ export interface RecognitionView {
   ownHoldings?:{board:ChampionPlacement[]|null;bench:ChampionPlacement[]|null};
   poolHoldings?: { units: ChampionPlacement[]; at: number };
   battleBoards?:{local:{at:number;units:ChampionPlacement[]}|null;opponents:Record<string,{at:number;units:ChampionPlacement[]}>};
+  /** Identity-free scoreboard frame. Late-connect reads it without tft_roster. */
+  scoreboardPlayers?: Array<{index:number;champions:ChampionPlacement[]}>;
 }
 const NativeInteger=z.union([z.number(),z.string().regex(/^\d+$/).transform(Number)]).pipe(z.number().int().min(0).max(10000));
 const NativeXP = z.object({xp_level:NativeInteger.pipe(z.number().min(1).max(11)),xp_progress:NativeInteger.optional(),xp_progress_max:NativeInteger.optional()}).refine(v=>v.xp_progress===undefined||v.xp_progress_max===undefined||v.xp_progress<=v.xp_progress_max);
@@ -116,10 +118,20 @@ export function createOriginalRecognition(now=Date.now) {
     return [...list.filter(p=>!(p.summoner===local.summoner && p.tag_line===local.tag_line)),{summoner:local.summoner,tag_line:local.tag_line,is_locale:true,coverage:board!==null && bench!==null?'full' as const:'partial' as const,champions:[...(board??[]),...(bench??[]).map(c=>({...c,position:(c.position??0)+28}))]}];
   }
   return {
-    clearScoreboard(){if(scoreboard){scoreboard=null;revision++;}},
+    clearScoreboard(){if(scoreboard||view.scoreboardPlayers){scoreboard=null;if(view.scoreboardPlayers)view={...view,scoreboardPlayers:undefined};revision++;}},
     scoreboardCalibration:()=>calibration,
     restoreScoreboardCalibration(value:unknown){const parsed=ScoreboardCalibration.safeParse(value);if(parsed.success)calibration=parsed.data;},
-    acceptScoreboard(value:unknown){const result=mapScoreboard(value,roster,ownUnits(),calibration);if(!result.players){if(scoreboard){scoreboard=null;revision++;}return result.error;}calibration=result.calibration;scoreboard=result.players;scoreboardAt=now();revision++;return null;},
+    acceptScoreboard(value:unknown){
+      const frame=parseScoreboard(value);
+      if(!frame){if(scoreboard){scoreboard=null;revision++;}return '全场快照格式无效';}
+      view={...view,scoreboardPlayers:frame};
+      // A restart during a match misses the one-shot tft_roster event; keep the
+      // bench-inclusive frame so the client snapshot can still count it.
+      if(!roster?.length){if(scoreboard){scoreboard=null;}revision++;return null;}
+      const result=mapScoreboard(value,roster,ownUnits(),calibration);
+      if(!result.players){if(scoreboard){scoreboard=null;revision++;}return result.error;}
+      calibration=result.calibration;scoreboard=result.players;scoreboardAt=now();revision++;return null;
+    },
     view: () => structuredClone(view),
     tracker: (): { revision: number; snapshot: RosterSnapshot | null } => {const snapshot=roster?.length ? buildSnapshot(roster, livePlayers()) : null;return {revision,snapshot};},
     reset() { view = empty(); roster = null; players = null; board = null; bench = null;scoreboard=null;calibration=null;scoreboardAt=0;opponent='';observed.clear();revision++; },

@@ -7,7 +7,7 @@ import {battleRequest,emptyBattleForecast,type BattleForecast,type BattleRequest
 export function createBattleService(publish:(forecast:BattleForecast)=>void,diagnostic?:(event:Record<string,unknown>)=>void){
   let child:UtilityProcess|null=null,current=emptyBattleForecast(),disposed=false;
   let request:BattleRequest|null=null,key='',sentKey='',serial=0,pendingId=0;
-  let requestGame:string|undefined;
+  let requestGame:string|undefined,requestAt=0;
   let crashes=0,retryAt=0;
   let timer:ReturnType<typeof setTimeout>|null=null;
   const started=new Map<number,number>();
@@ -56,11 +56,25 @@ export function createBattleService(publish:(forecast:BattleForecast)=>void,diag
       }
       let next:BattleRequest|null;
       try{next=battleRequest(status,Date.now(),prior);}catch{next=null;}
+      // Combat transitions briefly expose an empty/partial local army while the
+      // planning board is being rebuilt. Holding the previous request for a few
+      // seconds stops the win rate from swinging between ~5% and ~95%.
+      if(next&&request&&requestGame===status.matchId&&request.round===next.round){
+        const before=request.local.units.length,after=next.local.units.length,since=Date.now()-requestAt;
+        if(after===0&&before>0&&since<5000){trace('hold-empty-local',{before,since});return;}
+        if(after*2<before&&since<5000){trace('hold-shrink',{before,after,since});return;}
+      }
       const nextKey=next?JSON.stringify(next):'';
       if(nextKey===key && requestGame===status.matchId)return;
-      trace('invalidate',{id:pendingId,round:next?.round,hasBoard:!!next});
-      key=nextKey;request=next;requestGame=status.matchId;
-      if(!next){idle('等待场上棋盘');return;}
+      if(!next){
+        // A transient null request (combat cleanup, scoreboard frame gap) must
+        // not blank the visible percentages; expire the stale hold after 5 s.
+        if(request&&Date.now()-requestAt<5000){trace('hold-missing');return;}
+        key='';request=null;idle('等待场上棋盘');return;
+      }
+      trace('invalidate',{id:pendingId,round:next.round,hasBoard:true,localUnits:next.local.units.length,
+        targets:next.targets.map(t=>[t.id,t.board?.units.length??null])});
+      key=nextKey;request=next;requestGame=status.matchId;requestAt=Date.now();
       // Invalidate visible numbers immediately, even while old inference is still in flight.
       set({...emptyBattleForecast('正在更新局面'),phase:'loading',round:next.round,weightSource:next.weightSource});
       if(!timer)timer=setTimeout(dispatch,120);

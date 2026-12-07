@@ -60,3 +60,18 @@ it('相同八位玩家连续开局时拒绝上一局的备战席',()=>{
   for(const player of previous.tracker!.snapshot!.players)player.coverage='full';
   expect(liveTracker(combineClientBoard(current,previous),[],at)).toMatchObject({complete:false,benches:0});
 });
+it('中途重连缺 tft_roster 时，用客户端身份按索引合并原生棋盘与备战席',()=>{
+  const at=Date.now(),file=readClientBoard(fixture(),log,at,1)!;
+  const native=structuredClone(file);
+  native.transport='original-native';
+  native.tracker={revision:1,snapshot:null};
+  native.cards.scoreboardPlayers=Array.from({length:8},(_,index)=>({index,champions:[
+    {name:'DA_Varus19',level:2,area:'board' as const},
+    {name:'DA_Zoe19',level:1,area:'bench' as const,num:1},
+  ]}));
+  const merged=combineClientBoard(file,native);
+  expect(merged.message).toContain('备战席');
+  expect(merged.tracker?.snapshot?.players.every(p=>p.coverage==='full')).toBe(true);
+  expect(merged.tracker?.snapshot?.ownedByName).toEqual({DA_Varus19:24,DA_Zoe19:8});
+  expect(liveTracker(merged,[],at)).toMatchObject({benches:8,alive:8});
+});

@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, onMounted, onUnmounted, ref, shallowRef, watch } from 'vue';
 import { liveTracker } from '../game/live-tracker';
+import { unitPopularity } from '../game/unit-popularity';
 import type { ReaderStatus } from '../recognition/status';
 import { trackerShortcut } from './hud-hotkeys';
 
@@ -11,7 +12,67 @@ const cost = ref(0);
 const selectedId = ref('');
 const now = ref(Date.now());
 const book = computed(() => liveTracker(status.value, pinned.value, now.value));
-const filtered = computed(() => book.value.rows.filter(card => !cost.value || card.cost === cost.value));
+const popularity = unitPopularity();
+const ORDER_KEY = 'tftbot.tracker.order.v1';
+function readOrder() {
+  try {
+    const value = JSON.parse(localStorage.getItem(ORDER_KEY) || '[]');
+    return Array.isArray(value) ? value.filter((id): id is string => typeof id === 'string') : [];
+  } catch { return []; }
+}
+const order = ref<string[]>(readOrder());
+const dragId = ref('');
+/** 置顶优先，其次自定义拖动顺序，最后按 MetaTFT 阵容出场率。 */
+const ranked = computed(() => {
+  const rank = new Map(order.value.map((id, index) => [id, index]));
+  const fallback = (id: string) => rank.get(id) ?? Number.MAX_SAFE_INTEGER;
+  return book.value.rows.map((card, index) => ({ card, index })).sort((a, b) =>
+    Number(b.card.tracked) - Number(a.card.tracked)
+    || (fallback(a.card.id) === fallback(b.card.id) ? 0 : fallback(a.card.id) - fallback(b.card.id))
+    || (popularity.get(b.card.id) ?? 0) - (popularity.get(a.card.id) ?? 0)
+    || a.index - b.index).map(entry => entry.card);
+});
+const filtered = computed(() => ranked.value.filter(card => !cost.value || card.cost === cost.value));
+type Row = ReturnType<typeof liveTracker>['rows'][number];
+type StableRow = Row & { value: number | string };
+/** Display cache: keep the previous row object and value unless the number,
+ * pin state or name actually changed. `v-memo` then skips unchanged cards. */
+const stable = ref<StableRow[]>([]);
+function displayValue(card: Row) {
+  return book.value.boardOnly ? card.holders.reduce((sum, holder) => sum + holder.copies, 0) : card.remaining ?? '—';
+}
+function syncRows() {
+  const previous = new Map(stable.value.map(row => [row.id, row]));
+  const next = filtered.value.map(card => {
+    const value = displayValue(card);
+    const old = previous.get(card.id);
+    return old && old.value === value && old.tracked === card.tracked && old.name === card.name ? old : { ...card, value };
+  });
+  if (next.length !== stable.value.length || next.some((row, index) => row !== stable.value[index])) stable.value = next;
+}
+let syncTimer: ReturnType<typeof setTimeout> | undefined;
+function scheduleSync() {
+  if (syncTimer) return;
+  syncTimer = setTimeout(() => { syncTimer = undefined; syncRows(); }, 300);
+}
+watch(filtered, scheduleSync, { flush: 'post' });
+function dragStart(id: string, event: DragEvent) {
+  dragId.value = id;
+  if (event.dataTransfer) { event.dataTransfer.effectAllowed = 'move'; event.dataTransfer.setData('text/plain', id); }
+}
+function dropOn(id: string) {
+  const source = dragId.value;
+  dragId.value = '';
+  if (!source || source === id) return;
+  const current = ranked.value.map(card => card.id);
+  const next = [...order.value.filter(value => current.includes(value)), ...current.filter(value => !order.value.includes(value))];
+  const from = next.indexOf(source), to = next.indexOf(id);
+  if (from < 0 || to < 0) return;
+  next.splice(from, 1);
+  next.splice(to, 0, source);
+  order.value = next;
+  localStorage.setItem(ORDER_KEY, JSON.stringify(next));
+}
 const selected = computed(() => book.value.rows.find(card => card.id === selectedId.value));
 const trackerStatus = computed(() => book.value.error || (book.value.boardOnly
   ? '已见持牌 · 备战席 '+book.value.benches+'/'+book.value.alive+' · '+Math.max(0,Math.floor((now.value-status.value!.lastFrameAt!)/1000))+' 秒前'
@@ -44,8 +105,9 @@ onMounted(async () => {
   timer = setInterval(() => { now.value = Date.now(); }, 1000);
   status.value = await window.tftDesktop.readerSnapshot();
   expanded.value = await window.tftDesktop.liveTracker('snapshot');
+  syncRows();
 });
-onUnmounted(() => { off.forEach(dispose => dispose()); clearInterval(timer); });
+onUnmounted(() => { off.forEach(dispose => dispose()); clearInterval(timer); if (syncTimer) clearTimeout(syncTimer); });
 </script>
 
 <template>
@@ -71,10 +133,12 @@ onUnmounted(() => { off.forEach(dispose => dispose()); clearInterval(timer); });
         </button>
       </nav>
       <div class="grid">
-        <button v-for="card in filtered" :key="card.id" :data-tracker-unit="card.id" class="entry" type="button"
+        <button v-for="card in stable" :key="card.id" v-memo="[card.value, card.tracked, card.name]" :data-tracker-unit="card.id" class="entry" type="button"
+                draggable="true" :class="{ dragging: dragId === card.id }"
+                @dragstart="dragStart(card.id, $event)" @dragover.prevent @drop.prevent="dropOn(card.id)"
                 :aria-pressed="selectedId === card.id" :title="card.name" @click="selectedId = card.id">
           <img :src="'./champions/'+card.id+'.png'" alt="" />
-          <span class="name">{{ card.name }}</span><b>{{ count(card) }}</b>
+          <span class="name">{{ card.name }}</span><b>{{ card.value }}</b>
           <span v-if="card.tracked" class="pin-mark" aria-label="已置顶">◆</span>
         </button>
       </div>
@@ -109,7 +173,8 @@ button:disabled{opacity:.45}
 .collapse{margin-left:auto}
 nav{padding:0 10px 7px;display:flex;gap:5px}
 .grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:4px;align-content:start;overflow:auto;flex:1;min-height:36px;padding:0 10px 8px}
-.entry{position:relative;display:grid;grid-template-columns:24px minmax(0,1fr) auto;align-items:center;gap:4px;min-height:32px;text-align:left;padding:3px 5px;font-size:12px}
+.entry{position:relative;display:grid;grid-template-columns:24px minmax(0,1fr) auto;align-items:center;gap:4px;min-height:32px;text-align:left;padding:3px 5px;font-size:12px;cursor:grab}
+.entry.dragging{opacity:.35}
 .entry .name{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .entry img,.quick-list img{width:24px;height:24px;border-radius:3px;object-fit:cover}
 .quick-list img{width:16px;height:16px;vertical-align:middle}

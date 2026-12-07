@@ -23,6 +23,10 @@ export function createNativeReader(onChange: (status: ReaderStatus) => void, opt
   let closing: Promise<void> = Promise.resolve();
   let starting = false;
   let generation = 0;
+  /** New kernels inject libowgameevents.dll; error 126 means the cached plugin set is incomplete. */
+  const dependencyHint = (detail: string) => /GEP 加载失败|error 126|错误 126/i.test(detail)
+    ? `${detail}；新版 GEP 依赖 libowgameevents.dll（旧版为 libowgameevents64.dll），请确认 Amumu 插件包完整后重连`
+    : detail;
   const snapshot = (): ReaderStatus => {
     if(scoreboard.phase==='receiving' && scoreboard.lastFrameAt!==null && Date.now()-scoreboard.lastFrameAt>12000)scoreboard={...scoreboard,phase:'waiting',message:'全场快照已过期，等待更新'};
     return ({ phase, message, transport: 'original-native', testMode: !!options.testMode, frames, lastFrameAt, cards: reducer.view(), scoreboard:{...scoreboard}, tracker: reducer.tracker(), gameBounds });
@@ -122,8 +126,8 @@ export function createNativeReader(onChange: (status: ReaderStatus) => void, opt
             frames++; lastFrameAt = Date.now(); phase = 'receiving'; message = options.testMode ? '协议测试数据 · 非真实对局' : '正在接收原版 GEP 事件'; publish();
           } else if (event?.type === 'connect') { phase = 'connected'; message = '原生 IPC 已连接，等待商店/海克斯事件'; publish(); }
           else if (event?.type === 'disconnect') { stopScoreboard(); gameBounds = null; reducer.reset(); lastFrameAt = null; phase = 'waiting'; message = '原版采集已断开，等待重连'; publish(); }
-          else if (event?.type === 'error') { stopScoreboard(); gameBounds = null; reducer.reset(); lastFrameAt = null; phase = 'error'; message = String(event.message); publish(); }
-          else if (event?.type === 'provider-status') { if (event.reset || event.error) { stopScoreboard();gameBounds = null; reducer.reset(); lastFrameAt = null; } if (phase === 'error' && !event.error) return; if (event.error) phase = 'error'; message = String(event.message); console.log('[native-provider]', message); publish(); }
+          else if (event?.type === 'error') { stopScoreboard(); gameBounds = null; reducer.reset(); lastFrameAt = null; phase = 'error'; message = dependencyHint(String(event.message)); publish(); }
+          else if (event?.type === 'provider-status') { if (event.reset || event.error) { stopScoreboard();gameBounds = null; reducer.reset(); lastFrameAt = null; } if (phase === 'error' && !event.error) return; if (event.error) phase = 'error'; message = dependencyHint(String(event.message)); console.log('[native-provider]', message); publish(); }
         });
         worker.on('exit', code => { if (process === worker) { stopScoreboard();process = null; gameBounds = null; reducer.reset(); lastFrameAt = null; phase = 'error'; message = `原生采集进程已退出 (${code})`; publish(); } });
         return snapshot();

@@ -78,3 +78,17 @@ TS 适配按原生 index 匹配 roster.index，不依赖血量排序；要求独
 MetaTFT 静态单位定义的 shopUnit=false、无英雄羁绊对象，被抽取为 data/current-non-pool-units.json（含原始 apiName 和 assetNames，共 35 个 ID）。纳尔大形态、伊莉丝蜘蛛形态保留为英雄并归入原共享牌池；未知新 ID 仍使估算暂停，不笼统忽略。实测永恒之森的生命花/树皮树导致的未齐状态已修复。四星按 27 副本折算，与用户提供的 S18 unitCost 表一致。
 
 20:47 运行中的 renderer-health 与 overlay-health 均确认完整明细；8 人、missingPlayers=0，浮窗恢复均值及 90% 刷新预算。377 项测试通过后补充了 roster.xp 的重连等级恢复测试。海克斯仍沿原通道工作。此验收不代表所有强化、复制单位、特殊商店或正式服概率参数均已覆盖。
+
+
+## 2026-12-07 新版内核适配：全场棋盘与备战席
+
+新版 Amumu（壳 0.2.19，扩展 2.3.6 / 2.4.3）的 `gep_tft.dll` 把注入侧事件库从 `libowgameevents64.dll` 改为 `libowgameevents.dll`。程序原先只从 `amumu.bin` 解压 `gep_tft.dll`、`libowgameevents64.dll`、`tft.node` 三个文件，新 GEP 在游戏内报 `load overwolf event library failed: 126`，GEP 未加载，`sgd` 通道从未建立，因此全场棋盘与对手备战席一直缺失（12 月 7 日实局日志即此状态；当天更早的 S19 实局还遇到旧 GEP 在 `task_tftmatch` 崩溃，`tft.node` 随后报 `TFTScoreboardViewModel was not found`）。
+
+- `original-assets.ts` 现在把 `plugins/64/` 下的全部文件（当前为 `gep_tft.dll`、`gep_tftx64.dll`、`libowgameevents.dll`、`libowgameevents64.dll`、`tft.node`）原样解压到同一个按 `amumu.bin` 哈希命名的缓存目录，而不是只解压固定文件名；这样 Amumu 以后再改依赖名也能直接复用。缺少 GEP、`tft.node` 或两个事件库时直接拒绝启动，不再静默等待。两个事件库文件的内嵌 DLL 名正好互换（`libowgameevents.dll` 内嵌 `libowgameevents64.dll`，32 个导出；另一个反之，14 个导出），必须按包内文件名原样落盘，不能合并或改名。
+- 全场棋盘 + 备战席的实时来源仍是原版 `tft.node` 读取 `TFTScoreboardViewModel`：`start(固定通道 {CAB1E425-…})` 配合 GEP `sgd`，帧结构为 `players[].index / champions[].id / level / location / copies`。`location` 1 为棋盘、2 为备战席；`copies` 存在时优先于按星级折算，避免四星等特殊星级丢失数量。
+- `scoreboard-reader` 在拿到首帧前遇到 `TFTScoreboardViewModel was not found` 会重开模块（最多 4 次、间隔 6 秒），首帧到达后不再重开；`sgd` 自身的连接重试仍保持原有的 10 次上限。
+- 已用真实 `E:/amumu/resources/apps/amumu.bin` 验证解压结果为上述 5 个文件；单元测试覆盖新旧事件库、缺库拒绝、数字字符串位置/星级、`copies` 优先和模块重开。
+- 2026-12-07 22:03 实局复测：壳 0.2.19 自带扩展 2.3.6 的 `gep_tft.dll` 加载成功，但 `task_tftmatch` 仍在 RVA `0x411B5` 崩溃（`plugin_crashed`），随后只有金币/经验/商店事件，没有棋盘/备战席。改用 AppData `CacheExtensions/amumu/2.4.3` 后同一局重连成功：无崩溃，`tft.node` 在约 30 秒后开始输出 `players[].champions[].{id,level,location,copies}` 的全场帧，`location` 1=棋盘、2=备战席。
+- 因此 `original-assets.ts` 现在会在内置包版本（`apps/manifest.json`）低于 AppData 缓存扩展时优先使用最新缓存包；内置 2.3.6 只在没有更新缓存时兜底。这样不需要手工指定扩展目录。
+- 中途重启会错过一次性的 `tft_roster`，导致原生帧没有玩家身份。此时 `client-board.ts` 用客户端快照的八人名单（TFTEoGStats 的顺序与全场 `index` 0..7 一致，已在本局核对）按索引合并原生棋盘+备战席，记牌器立即按“已见持牌 · 备战席 8/8”统计；拿到 `tft_roster` 后自动切回完整原生身份。
+- 尚未覆盖：新一局从头开始时的 `tft_roster` → 原生身份直连（下次开局回归）；以及 `DA_AnvilComponent` 这类非英雄备战席对象目前会让“剩余张数”保持“已见持牌”模式（计数正确，只是不显示精确剩余）。

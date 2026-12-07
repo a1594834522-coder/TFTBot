@@ -47,6 +47,15 @@ export function combineClientBoard(frame:ReaderStatus,native:ReaderStatus):Reade
   if(frame.matchId && native.matchId && frame.matchId!==native.matchId)return fallback;
   const lobby=frame.tracker?.snapshot?.players;
   const other=native.tracker?.snapshot?.players;
+  const board=native.cards.scoreboardPlayers;
+  // A restart during a match misses tft_roster, so the native frame has no
+  // identities. Client stats lists players in scoreboard-index order; merge the
+  // bench-inclusive native armies onto those identities.
+  const nativeComplete=!!other?.length && other.every(p=>p.coverage==='full');
+  if(!nativeComplete && lobby?.length && board?.length===lobby.length && board.every((p,i)=>p.index===i)){
+    const players=lobby.map((p,i)=>({summoner:p.summoner,tag_line:p.tagLine,health:p.health,is_locale:!!p.isLocal,index:i,coverage:'full' as const,champions:board[i].champions}));
+    return {...fallback,phase:'receiving',message:'客户端身份 · 全场棋盘与备战席',lastFrameAt:native.scoreboard?.lastFrameAt??fallback.lastFrameAt,scoreboard:native.scoreboard,tracker:{revision:(native.tracker?.revision??0)+(frame.tracker?.revision??0),snapshot:buildSnapshot(players,players)}};
+  }
   if(!lobby || !other || !freshReader(native) || other.length!==lobby.length)return fallback;
   const byName=new Map(other.map(p=>[p.name,p]));
   if(byName.size!==lobby.length || !lobby.every(p=>byName.has(p.name)))return fallback;

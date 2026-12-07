@@ -1,4 +1,4 @@
-param([switch]$SkipBuild,[string]$AmumuResources,[switch]$ClientStatsOnly)
+﻿param([switch]$SkipBuild,[string]$AmumuResources,[switch]$ClientStatsOnly)
 $ErrorActionPreference='Stop'
 $projectRoot=(Resolve-Path -LiteralPath (Join-Path $PSScriptRoot '..')).Path
 Set-Location -LiteralPath $projectRoot

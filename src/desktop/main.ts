@@ -9,6 +9,7 @@ import { createMetatftClient } from '../core/metatft';
 import { parseAugmentTiers } from '../game/metatft-augments';
 import { requireCurrentSeason } from '../game/current-season';
 import { createNativeReader } from './native-reader';
+import { createClientBoardReader } from './client-board';
 import { createLiveMonitor } from './live-monitor';
 import { resolveSelectedComp, highlightedCompUnits } from '../game/selected-comp';
 import {dataset} from '../game/tft-data';
@@ -18,12 +19,14 @@ import {version as applicationVersion} from '../../package.json';
 import {createHash} from 'node:crypto';
 import {createLiveHud} from './live-hud';
 import {createLeaderboardService} from './leaderboard-service';
+import {trackerShortcut} from './hud-hotkeys';
 
 const smoke = process.argv.includes('--smoke');
 const developmentMonitor=process.argv.includes('--dev-monitor');
 const headlessSmoke=smoke&&process.argv.includes('--headless');
 const liveHudSmoke=smoke&&process.argv.includes('--live-hud-smoke');
 const liveMode=!smoke||liveHudSmoke;
+const clientStatsOnly = !smoke && process.argv.includes('--client-stats-only');
 const smokeDir = process.env.TFTBOT_SMOKE_DIR;
 app.setName('TFTBot');
 // Direct Electron file launches otherwise inherit its default application
@@ -69,8 +72,7 @@ async function runLiveHudSmoke(hud: ReturnType<typeof createLiveHud>, forecast: 
   if (BrowserWindow.getAllWindows().length !== 2 || hud.tracker.isFocusable() || hud.battle.isFocusable()) {
     throw new Error('局内模式存在抢焦点窗口');
   }
-  if (hud.tracker.getBounds().height !== 42) throw new Error('记牌器启动时未收起');
-  hud.expandForSmoke();
+  if (!hud.expanded() || hud.tracker.getBounds().height <= 42) throw new Error('记牌器启动时未展开');
   let unit = '';
   for (let i = 0; i < 20 && !unit; i++) {
     unit = await readTracker("document.querySelector('[data-tracker-unit]')?.dataset.trackerUnit ?? ''");
@@ -117,7 +119,21 @@ async function start() {
   monitor?.note('app-runtime',{development:developmentMonitor,version:applicationVersion,pid:process.pid,executable:app.getPath('exe'),appPath:app.getAppPath(),userData:app.getPath('userData'),
     ...(developmentMonitor?{mainSha256:createHash('sha256').update(await fs.readFile(__filename)).digest('hex')}:{}),versions:{electron:process.versions.electron,node:process.versions.node,chrome:process.versions.chrome}});
   const battles=createBattleService(value=>{for(const target of [window,overlayWindow,augmentWindow])if(target&&!target.isDestroyed())target.webContents.send('desktop:battle:update',value);liveHud?.send('desktop:battle:update',value);syncAugmentLayer(reader.snapshot());monitor?.note('battle-forecast',value);},developmentMonitor?event=>monitor?.note('decision-diagnostic',event):undefined);
-  const reader = createNativeReader(status => { publishReader(status); monitor?.status(status); }, { onNativeLog: message=>monitor?.note('native-overlay',message), onPacket: (payload, accepted) => monitor?.packet(payload,accepted), cacheRoot: path.join(path.dirname(app.getPath('exe')), 'resources', 'tftbot-native'), ...(nativeSmoke ? { testMode: true, channel: process.env.TFTBOT_TEST_CHANNEL } : {}) });
+  function notifyReader(){const status=reader.snapshot();publishReader(status);monitor?.status(status);}
+  const clientBoard=!smoke && process.env.LOCALAPPDATA ? createClientBoardReader(path.join(process.env.LOCALAPPDATA,'TFT','Saved','Logs'),notifyReader) : null;
+  const nativeReader = createNativeReader(notifyReader, { onNativeLog: message=>monitor?.note('native-overlay',message), onPacket: (payload, accepted) => monitor?.packet(payload,accepted), cacheRoot: path.join(path.dirname(app.getPath('exe')), 'resources', 'tftbot-native'), ...(nativeSmoke ? { testMode: true, channel: process.env.TFTBOT_TEST_CHANNEL } : {}) });
+  let statsEnabled=false;
+  const reader={...nativeReader,
+    async start(){if(!clientStatsOnly)return nativeReader.start();statsEnabled=true;return reader.snapshot();},
+    stop(){statsEnabled=false;nativeReader.stop();},
+    snapshot(){
+      const status=nativeReader.snapshot();
+      status.gameBounds??=leaderboard?.bounds()??null;
+      if(clientStatsOnly && statsEnabled){status.phase='waiting';status.message='等待客户端棋盘快照';}
+      return clientBoard?.apply(status)??status;
+    }};
+  let lastLayout = '';
+  app.once('before-quit',()=>clientBoard?.dispose());
   function gameStatus(status: ReturnType<typeof reader.snapshot>) {
     if (leaderboard) status.opponentVision = leaderboard.state();
     else if (liveHudSmoke) {
@@ -133,13 +149,29 @@ async function start() {
     updateBattles(status);
     for (const target of [window, overlayWindow, augmentWindow]) if (target && !target.isDestroyed()) target.webContents.send('desktop:reader:update', status);
     liveHud?.send('desktop:reader:update', status);
-    liveHud?.status(status.phase==='receiving'?'F8 记牌器 · Ctrl+Shift+F8 显隐':status.message);
+    liveHud?.status(status.phase==='receiving'?`${trackerShortcut} 记牌器 · Ctrl+Shift+F8 显隐`:status.message);
     syncAugmentLayer(status);
   }
   const battleFreshnessTimer=setInterval(()=>{const status=runtimeStatus();updateBattles(status);syncAugmentLayer(status);},1000);
   let capturedLiveView = false;
+  let lastHudHealth = '';
   const monitorTimer = monitor ? setInterval(async () => {
     monitor.status(reader.snapshot(),true);
+    if(developmentMonitor && liveHud && !liveHud.tracker.isDestroyed() && !liveHud.battle.isDestroyed()){
+      try {
+        const [tracker, percentages] = await Promise.all([
+          liveHud.tracker.webContents.executeJavaScript(`(() => {
+            const root = document.querySelector('[data-live-tracker]');
+            return root && {expanded:root.dataset.expanded,complete:root.dataset.complete,status:root.querySelector('.coverage')?.textContent,
+              portraits:Array.from(root.querySelectorAll('[data-tracker-unit] img')).filter(img=>img.complete && img.naturalWidth>0).length};
+          })()`),
+          liveHud.battle.webContents.executeJavaScript("Array.from(document.querySelectorAll('[data-player-winrate]')).filter(row => row.textContent.includes('%')).length"),
+        ]);
+        const health = {tracker,trackerVisible:liveHud.tracker.isVisible(),percentages,battleVisible:liveHud.battle.isVisible()};
+        const signature = JSON.stringify(health);
+        if(signature !== lastHudHealth){lastHudHealth=signature;monitor.note('live-hud-health',health);}
+      }catch(error){monitor.note('renderer-health-error',String(error));}
+    }
     if(window && !window.isDestroyed() && reader.snapshot().frames>0){
       try {
         const view = await window.webContents.executeJavaScript(`({shop:Array.from(document.querySelectorAll('[data-shop-card]')).map(e=>e.querySelector('strong')?.textContent),augments:Array.from(document.querySelectorAll('[data-live-augment]')).map(e=>e.textContent),trackerReady:document.querySelector('[data-card-tracker]')?.getAttribute('data-ready'),trackerComplete:document.querySelector('[data-card-tracker]')?.getAttribute('data-complete'),boardReady:document.querySelector('.trick')?.getAttribute('data-ready')})`);
@@ -173,9 +205,10 @@ async function start() {
       if (action === 'collapse') return liveHud!.collapse();
       throw new Error('无效记牌器操作');
     });
-    liveHud = createLiveHud(() => { reader.stop(); void reader.start(); }, smoke, headlessSmoke);
+    liveHud = createLiveHud(() => { reader.stop(); void reader.start(); }, smoke, headlessSmoke,
+      expanded => monitor?.note('live-tracker-expanded', { expanded }));
     await liveHud.ready;
-    monitor?.note('live-hud-ready',{tracker:'live-tracker',battle:'live-battle',desktopWindow:false});
+    monitor?.note('live-hud-ready',{tracker:'live-tracker',battle:'live-battle',trackerShortcut,desktopWindow:false});
     if (!liveHudSmoke) leaderboard = createLeaderboardService(reader.snapshot, () => publishReader(reader.snapshot()),
       detail => monitor?.note('leaderboard', { detail }));
     await reader.start();
@@ -220,11 +253,17 @@ async function start() {
   app.once('will-quit', () => globalShortcut.unregisterAll());
   function syncAugmentLayer(status: ReturnType<typeof reader.snapshot>) {
     if (liveHud) {
-      const local = status.tracker?.snapshot?.players.find(p => p.isLocal && p.health > 0);
-      const gameActive = status.phase === 'receiving' && !!local && (liveHudSmoke || leaderboard?.foreground());
+      const local = status.tracker?.snapshot?.players.find(p => p.isLocal);
+      const gameActive = liveHudSmoke ? status.phase === 'receiving' && !!local && local.health > 0
+        : leaderboard?.foreground() && (!local || local.health > 0);
       const bounds = !gameActive ? null : liveHudSmoke ? screen.getPrimaryDisplay().bounds
         : status.gameBounds ? screen.screenToDipRect(null, status.gameBounds) : null;
-      liveHud.sync(bounds, !!gameStatus(status).opponentVision?.rows.length);
+      const rows=gameStatus(status).opponentVision?.rows.length??0;
+      liveHud.sync(bounds,rows>0);
+      if(developmentMonitor){
+        const layout=JSON.stringify([!!bounds,rows,liveHud.battle.isVisible()]);
+        if(layout!==lastLayout){lastLayout=layout;monitor?.note('hud-layout',{gameVisible:!!bounds,rows,battleVisible:liveHud.battle.isVisible()});}
+      }
       return;
     }
     if (!augmentWindow || augmentWindow.isDestroyed()) return;

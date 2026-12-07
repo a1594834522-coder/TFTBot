@@ -2,6 +2,7 @@
 import {computed,onMounted,onUnmounted,ref} from 'vue';
 import type {ReaderStatus} from '../recognition/status';
 import type {BattleForecast} from '../game/battle-forecast';
+import {freshReader} from '../game/shop-availability';
 const props=withDefaults(defineProps<{status:ReaderStatus|null;forecast:BattleForecast|null;showHeadline?:boolean}>(),{showHeadline:true});
 const now=ref(Date.now());
 let timer:ReturnType<typeof setInterval>|undefined;
@@ -10,7 +11,7 @@ onUnmounted(()=>clearInterval(timer));
 const rows=computed(()=>{
   const status=props.status,vision=status?.opponentVision;
   if(!vision||vision.round!==status.cards.round||now.value-vision.at>6000)return [];
-  if(status.phase&&(status.phase!=='receiving'||status.lastFrameAt===null||now.value-status.lastFrameAt>15000))return [];
+  if(status.phase&&!freshReader(status,now.value))return [];
   const alive=status.tracker?.snapshot?.players.filter(p=>p.health>0&&!p.isLocal);
   return alive ? vision.rows.filter(row=>alive.some(player=>player.name===row.id)) : vision.rows;
 });

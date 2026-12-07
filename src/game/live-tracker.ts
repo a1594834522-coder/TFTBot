@@ -40,5 +40,9 @@ export function liveTracker(status: ReaderStatus | null, pinned: string[], now =
   const focus = rows.filter(card => card.tracked || card.own === 2 || card.own === 8)
     .sort((a, b) => Number(b.tracked) - Number(a.tracked) || b.own - a.own || b.cost - a.cost)
     .slice(0, 6);
-  return { complete: model.complete, rows, focus };
+  const error = status?.phase === 'error' ? status.message
+    : !model.complete && status?.scoreboard?.phase === 'error' ? status.scoreboard.message : null;
+  const boardOnly = status?.transport === 'client-stats' && model.fresh;
+  const benches = players.filter(p=>p.coverage==='full').length;
+  return { complete: model.complete, rows, focus, error, boardOnly, benches, alive:players.length };
 }

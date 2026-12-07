@@ -1,7 +1,8 @@
 import { app, BrowserWindow, globalShortcut, Menu, nativeImage, Tray, type Rectangle, type WebContents } from 'electron';
 import path from 'node:path';
+import { trackerShortcut } from './hud-hotkeys';
 
-export function createLiveHud(reconnect: () => void, smoke = false, headless = false) {
+export function createLiveHud(reconnect: () => void, smoke = false, headless = false, onExpanded?: (value: boolean) => void) {
   function layer(title: string) {
     const window = new BrowserWindow({
       title, width: 480, height: 42, frame: false, transparent: true, backgroundColor: '#00000000',
@@ -22,7 +23,8 @@ export function createLiveHud(reconnect: () => void, smoke = false, headless = f
   }
   const tracker = layer('TFTBot · 局内记牌器');
   const battle = layer('TFTBot · 对手胜率');
-  let expanded = false;
+  let expanded = true;
+  tracker.setIgnoreMouseEvents(false);
   let enabled = true;
   let activeBounds: Rectangle | null = null;
   let showBattle = false;
@@ -57,6 +59,7 @@ export function createLiveHud(reconnect: () => void, smoke = false, headless = f
     expanded = value;
     tracker.setIgnoreMouseEvents(!value);
     tracker.webContents.send('desktop:live-tracker:update', value);
+    onExpanded?.(value);
     layout();
   }
   let tray: Tray | undefined;
@@ -69,9 +72,9 @@ export function createLiveHud(reconnect: () => void, smoke = false, headless = f
       bitmap.set([109, 181, 235, 255], offset);
     }
     tray = new Tray(nativeImage.createFromBitmap(bitmap, { width: 16, height: 16 }));
-    tray.setToolTip('TFTBot · F8 展开记牌器 · Ctrl+Shift+F8 显隐');
+    tray.setToolTip(`TFTBot · ${trackerShortcut} 展开记牌器 · Ctrl+Shift+F8 显隐`);
     tray.setContextMenu(Menu.buildFromTemplate([
-      { label: 'F8 展开或收起记牌器', enabled: false },
+      { label: `${trackerShortcut} 展开或收起记牌器`, enabled: false },
       { label: 'Ctrl+Shift+F8 显示或隐藏浮窗', enabled: false },
       { type: 'separator' },
       { label: '重新连接采集', click: reconnect },
@@ -81,11 +84,10 @@ export function createLiveHud(reconnect: () => void, smoke = false, headless = f
       if (globalShortcut.register(accelerator, callback)) shortcuts.push(accelerator);
       else console.warn(`TFTBot could not register ${accelerator}`);
     }
-    register('F8', () => { if (activeBounds && enabled) setExpanded(!expanded); });
+    register(trackerShortcut, () => { if (activeBounds && enabled) setExpanded(!expanded); });
     register('CommandOrControl+Shift+F8', () => {
       if (!activeBounds) return;
       enabled = !enabled;
-      if (!enabled) setExpanded(false);
       layout();
     });
   }
@@ -104,13 +106,11 @@ export function createLiveHud(reconnect: () => void, smoke = false, headless = f
     sync(bounds: Rectangle | null, hasOpponentRows: boolean) {
       activeBounds = bounds && bounds.width >= 480 && bounds.height >= 320 ? bounds : null;
       showBattle = hasOpponentRows;
-      if (!activeBounds) setExpanded(false);
       layout();
     },
     collapse() { setExpanded(false); return expanded; },
     status(message: string) { tray?.setToolTip('TFTBot · ' + message.slice(0, 70)); },
     expanded: () => expanded,
-    expandForSmoke() { if (smoke) setExpanded(true); },
     dispose() {
       for (const shortcut of shortcuts) globalShortcut.unregister(shortcut);
       tray?.destroy();

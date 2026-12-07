@@ -1,6 +1,7 @@
 import { utilityProcess, type UtilityProcess } from 'electron';
 import fs from 'node:fs/promises';
 import path from 'node:path';
+import { env } from 'node:process';
 import { createOriginalRecognition, ORIGINAL_TFT_CHANNEL } from '../recognition/original-events';
 import type { ReaderStatus } from '../recognition/status';
 import { prepareOriginalAssets } from './original-assets';
@@ -90,12 +91,20 @@ export function createNativeReader(onChange: (status: ReaderStatus) => void, opt
       try {
         await closing;
         if (disposed || epoch !== generation || process) return snapshot();
-        const nativeFile = 'E:\\amumu\\resources\\win64\\node-native.node';
+        const override = options.testMode ? undefined : env.TFTBOT_AMUMU_RESOURCES?.trim();
+        const resources = override ? path.resolve(override) : 'E:/amumu/resources';
+        const host = path.join(resources, 'win64');
+        const nativeFile = path.join(host, 'node-native.node');
+        const serviceFile = path.join(host, 'amumu.exe');
         await fs.access(nativeFile);
-        const pluginFile = options.testMode ? '' : await prepareOriginalAssets(options.cacheRoot);
+        const pluginFile = options.testMode ? '' : await prepareOriginalAssets(options.cacheRoot, resources);
+        if (pluginFile) {
+          await Promise.all([serviceFile, path.join(host, 'overlay_x64.dll'), path.join(host, 'overlay-helper_x64.exe')].map(file => fs.access(file)));
+        }
         if (disposed || epoch !== generation) return snapshot();
+        if (pluginFile) options.onNativeLog?.(`原版采集组件目录 ${resources}；插件缓存 ${path.dirname(pluginFile)}`);
         phase = 'waiting'; message = '正在启动原版原生采集服务'; publish();
-        const worker = utilityProcess.fork(path.join(__dirname, 'native-reader-worker.cjs'), [nativeFile, options.channel ?? ORIGINAL_TFT_CHANNEL, pluginFile], { serviceName: 'TFTBot native reader', stdio: 'pipe' });
+        const worker = utilityProcess.fork(path.join(__dirname, 'native-reader-worker.cjs'), [nativeFile, options.channel ?? ORIGINAL_TFT_CHANNEL, pluginFile, serviceFile], { serviceName: 'TFTBot native reader', stdio: 'pipe' });
         process = worker;
         worker.on('message', event => {
           if (process !== worker) return;

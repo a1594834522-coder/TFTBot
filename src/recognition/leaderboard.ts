@@ -49,38 +49,87 @@ function rowsOf(words: LeaderboardWord[], frame: LeaderboardFrame) {
 
 const portraitLeft = ({ width, height }: LeaderboardFrame) => width - .071 * height;
 const portraitCenter = ({ width, height }: LeaderboardFrame) => width - .036 * height;
-const arc = Array.from({ length: 17 }, (_, i) => {
-  const radians = (i - 8) * Math.PI / 18;
-  return [Math.cos(radians), Math.sin(radians)];
-});
+function arc(start: number, count: number) {
+  return Array.from({ length: count }, (_, i) => {
+    const radians = (start + i * 10) * Math.PI / 180;
+    return [Math.cos(radians), Math.sin(radians)];
+  });
+}
+const healthArc = arc(-80, 17);
+const rightRim = arc(-70, 15);
+const upperLeftRim = arc(185, 9);
 
 function portraitRows(frame: LeaderboardFrame) {
   const { height, strip, pixels } = frame;
   const center = portraitCenter(frame), scale = height / 1440;
   const candidates: Array<{ y: number; score: number }> = [];
-  function ringPixel(x: number, y: number) {
+  function offsetAt(x: number, y: number) {
     const px = Math.round(x) - strip.x, py = Math.round(y) - strip.y;
-    if (px < 0 || px >= strip.width || py < 0 || py >= strip.height) return false;
-    const offset = (py * strip.width + px) * 4;
+    if (px < 0 || px >= strip.width || py < 0 || py >= strip.height) return -1;
+    return (py * strip.width + px) * 4;
+  }
+  function healthPixel(offset: number) {
     const red = pixels[offset + 2];
     return red > 145 && pixels[offset + 1] < red * .67 && pixels[offset] < red * .76;
   }
-  for (let y = Math.round(height * .16); y < height * .755; y += Math.max(1, Math.round(2 * scale))) {
+  function rimPixel(offset: number) {
+    const red = pixels[offset + 2], green = pixels[offset + 1], blue = pixels[offset];
+    return red >= 99 && green >= 62 && red - green >= 10 && red - green <= red * .43 &&
+      green - blue >= 21 && blue <= green * .83;
+  }
+  function scoreArc(y: number, angles: number[][], min: number, max: number, step: number, matches: (offset: number) => boolean) {
     let score = 0;
-    for (const [dx, dy] of arc) {
-      for (let radius = 28; radius <= 34; radius += 2) {
-        if (!ringPixel(center + dx * radius * scale, y + dy * radius * scale)) continue;
+    for (const [dx, dy] of angles) {
+      for (let radius = min; radius <= max; radius += step) {
+        const offset = offsetAt(center + dx * radius * scale, y + dy * radius * scale);
+        if (offset < 0 || !matches(offset)) continue;
         score++;
         break;
       }
     }
+    return score;
+  }
+  function hasColor(y: number) {
+    let colored = 0;
+    for (const dx of [-14, 0, 14]) for (const dy of [-14, 0, 14]) {
+      const offset = offsetAt(center + dx * scale, y + dy * scale);
+      if (offset < 0) continue;
+      const [blue, green, red] = pixels.subarray(offset, offset + 3);
+      if (Math.max(blue, green, red) - Math.min(blue, green, red) > 24 && ++colored >= 2) return true;
+    }
+    return false;
+  }
+  const firstY = Math.round(height * .16), lastY = height * .755;
+  const step = Math.max(1, Math.round(2 * scale));
+  for (let y = firstY; y < lastY; y += step) {
+    const score = scoreArc(y, healthArc, 28, 34, 2, healthPixel);
     if (score >= 13) candidates.push({ y, score });
   }
   const centers: number[] = [];
-  for (const candidate of candidates.sort((a, b) => b.score - a.score)) {
-    if (!centers.some(y => Math.abs(y - candidate.y) < height * .045)) centers.push(candidate.y);
+  const nearCenter = (y: number) => centers.some(other => Math.abs(other - y) < height * .045);
+  function addCenters(rows: Array<{ y: number; score: number }>) {
+    for (const { y } of rows.sort((a, b) => b.score - a.score)) {
+      if (!nearCenter(y)) centers.push(y);
+    }
   }
-  return centers.length <= 7 ? centers.sort((a, b) => a - b) : [];
+  addCenters(candidates);
+  if (centers.length > 7) return [];
+  if (centers.length < 7) {
+    const rimCandidates: Array<{ y: number; score: number }> = [];
+    for (let y = firstY; y < lastY; y += step) {
+      if (nearCenter(y)) continue;
+      // A low-health opponent may have no red pixels on the right arc.
+      // Check both sides of the smaller gold rim and reject grayscale eliminated portraits.
+      const right = scoreArc(y, rightRim, 36, 43, 1, rimPixel);
+      if (right < 9) continue;
+      const left = scoreArc(y, upperLeftRim, 36, 43, 1, rimPixel);
+      if (left >= 6 && hasColor(y)) rimCandidates.push({ y, score: right + left });
+    }
+    const healthCenters = centers.length;
+    addCenters(rimCandidates);
+    if (centers.length > 7) centers.length = healthCenters;
+  }
+  return centers.sort((a, b) => a - b);
 }
 
 /** Tile just the visible name strips so the OCR engine does not consume game art. */
@@ -137,6 +186,24 @@ export class LeaderboardIdentity {
   private healthEvidence = new Map<string, { health: number; sample: number[] }>();
   private remainingEvidence: { id: string; sample: number[] } | null = null;
   private lobby = '';
+
+  track(frame:LeaderboardFrame,players:LeaderboardPlayer[],lobby:string):LeaderboardRow[] {
+    if(lobby!==this.lobby)return [];
+    const faces=[...this.portraits].filter(([id])=>players.some(p=>p.id===id));
+    const matches=new Map<string,number[]>();
+    for(const y of portraitRows(frame)){
+      const sample=signature(frame,y);
+      if(!sample)continue;
+      const scores=faces.map(([id,face])=>({id,score:distance(sample,face)})).sort((a,b)=>a.score-b.score);
+      const first=scores[0];
+      if(!first || first.score>=.009 || (scores[1]?.score??1)-first.score<=.012)continue;
+      const list=matches.get(first.id)??[];
+      list.push(y);matches.set(first.id,list);
+    }
+    return [...matches].filter(([,ys])=>ys.length===1).map(([id,[y]])=>({
+      id,x:portraitLeft(frame)/frame.width,y:(y+frame.height*.023)/frame.height,
+    }));
+  }
 
   read(words: LeaderboardWord[], frame: LeaderboardFrame, players: LeaderboardPlayer[], lobby: string): LeaderboardRow[] {
     if (lobby !== this.lobby) {

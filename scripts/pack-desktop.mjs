@@ -23,7 +23,7 @@ const season=Math.max(...Object.keys(JSON.parse(await fs.readFile('data/tft-sets
 await fs.writeFile(path.join(output,'使用说明.txt'),[
   `TFTBot ${pkg.version} · 云顶局内助手`,
   `双击 TFTBot.exe；保留整个文件夹。仅最新 S${season}，中文名称，MetaTFT 为主。`,
-  '启动后进入系统托盘。对局开始后，透明浮窗自动显示。F8 可展开记牌器、按费用查牌并置顶目标，Ctrl+Shift+F8 可显示或隐藏浮窗。',
+  '启动后进入系统托盘。对局开始后，透明浮窗自动显示。Ctrl+Alt+T 可展开记牌器、按费用查牌并置顶目标，Ctrl+Shift+F8 可显示或隐藏浮窗。',
   '原生采集仍需本机 E:\\amumu 组件。全场持牌需要建立索引，采集状态可在托盘图标查看。',
   '对手头像旁的百分比是对该玩家的单场预测。≈ 表示局面数据有缺项，— 表示当前无法估计。头像识别使用本机 Windows OCR。',
   '本地轮转日志保存在用户数据目录的 live-monitor 文件夹。',

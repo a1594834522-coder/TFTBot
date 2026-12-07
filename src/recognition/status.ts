@@ -2,7 +2,9 @@ import type { RecognitionView } from './original-events';
 export interface ReaderStatus {
   phase: 'stopped' | 'waiting' | 'connected' | 'receiving' | 'error';
   message: string;
-  transport: 'original-native';
+  transport: 'original-native'|'client-stats';
+  matchId?:string;
+  fight?:{active:boolean;at:number};
   testMode: boolean;
   frames: number;
   lastFrameAt: number | null;

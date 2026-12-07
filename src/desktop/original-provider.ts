@@ -34,7 +34,7 @@ export interface ProviderHooks {
   ready?(context: {pid:number; invoke(method:string,value:unknown):Promise<{success:boolean;message:string}>}): void;
   stopped?():void;
 }
-export function startOriginalProvider(native: NativeModule, pluginFile: string, notify: (message: string, error?: boolean, reset?: boolean, diagnostic?: boolean) => void, hooks: ProviderHooks = {}) {
+export function startOriginalProvider(native: NativeModule, pluginFile: string, serviceFile: string, notify: (message: string, error?: boolean, reset?: boolean, diagnostic?: boolean) => void, hooks: ProviderHooks = {}) {
   let disposed = false, activePid = 0, overlay: Rpc | undefined, ownsService = false;
   const serviceProcess = new native.AdminChildProcess(event => { if (!disposed && event.event === 'exit') notify(`原版采集服务已退出 (${event.code ?? event.exitCode ?? '无退出码'})`, true); });
   const fail = (error: unknown) => { if (!disposed) notify((error as Error).message ?? String(error), true); };
@@ -91,7 +91,7 @@ export function startOriginalProvider(native: NativeModule, pluginFile: string, 
   service.connection.connect();
   const launch = setTimeout(() => {
     if (!disposed && !service.connected) {
-      const started = serviceProcess.start('E:/amumu/resources/win64/amumu.exe', []);
+      const started = serviceProcess.start(serviceFile, []);
       ownsService = !!started;
       if (!started) notify(`原版采集服务启动失败：${String(serviceProcess.getError())}`, true);
       else notify('原版采集服务已启动，正在连接');

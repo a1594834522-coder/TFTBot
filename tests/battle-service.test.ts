@@ -15,6 +15,21 @@ const work=(child:any)=>child.postMessage.mock.calls.findLast((args:any[])=>args
 beforeEach(()=>{vi.useFakeTimers();state.children=[];});
 afterEach(()=>{vi.clearAllTimers();vi.useRealTimers();});
 describe('latest-state forecast service',()=>{
+  it('keeps the pre-combat result through casualties and resumes dispatch on planning',()=>{
+    const service=createBattleService(()=>{});
+    service.update({...status('3-1'),matchId:'game'});
+    vi.advanceTimersByTime(120);
+    const worker=state.children[0],req=work(worker);
+    worker.emit('message',{type:'result',id:req.id,forecast:{...emptyBattleForecast('pre-combat'),phase:'ready'}});
+    service.update({...status('3-2'),matchId:'game',fight:{active:true,at:100}});
+    vi.advanceTimersByTime(500);
+    expect(service.snapshot().message).toBe('pre-combat');
+    expect(worker.postMessage).toHaveBeenCalledTimes(1);
+    service.update({...status('3-2'),matchId:'game',fight:{active:false,at:500}});
+    vi.advanceTimersByTime(120);
+    expect(worker.postMessage).toHaveBeenCalledTimes(2);
+    service.dispose();
+  });
   it('correlates stale and current results with their own dispatch clocks without allowing diagnostic failures to alter scheduling',()=>{
     const events:Record<string,unknown>[]=[],service=createBattleService(()=>{},e=>{events.push(e);});
     service.update(status('3-1'));vi.advanceTimersByTime(120);const child=state.children[0],first=work(child);

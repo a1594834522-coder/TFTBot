@@ -32,6 +32,7 @@ export interface RecognitionView {
   itemBenches?:Array<{summoner:string;tag_line:string;bench_items:Array<{name:string;count:number}>}>;
   itemBenchesAt?:number;
   ownHoldings?:{board:ChampionPlacement[]|null;bench:ChampionPlacement[]|null};
+  poolHoldings?: { units: ChampionPlacement[]; at: number };
   battleBoards?:{local:{at:number;units:ChampionPlacement[]}|null;opponents:Record<string,{at:number;units:ChampionPlacement[]}>};
 }
 const NativeInteger=z.union([z.number(),z.string().regex(/^\d+$/).transform(Number)]).pipe(z.number().int().min(0).max(10000));
@@ -68,7 +69,7 @@ export function decodeOriginalInfo(payload: Uint8Array | string): OriginalRecogn
     if (!['tft_roster', 'players_info', 'tft_shop', 'tft_augments', 'tft_picked_augment'].includes(packet.key)) return null;
     if (packet.key === 'players_info') {
       const entries = JSON.parse(packet.value);
-      if (!Array.isArray(entries) || entries.some(p => !Array.isArray(p?.champions))) return null;
+      if (!Array.isArray(entries) || entries.some(p => !Array.isArray(p?.champions) && !p?.cardTracker)) return null;
     }
     const result = parseGameEvent(packet.key, packet.value);
     if(result.ok&&packet.key==='tft_picked_augment'){
@@ -154,6 +155,16 @@ export function createOriginalRecognition(now=Date.now) {
         const level=Number(local?.xp);
         if(Number.isInteger(level)&&level>=1&&level<=11)view={...view,level};
       } else if (event.key === 'players_info') {
+        const control = event.data.find(p =>
+          typeof p.cardTracker?.poolComplete === 'boolean' || p.cardTracker?.poolPaused === true
+        )?.cardTracker;
+        const pool = control
+          ? control.poolComplete && !control.poolPaused ? control.pool : undefined
+          : event.data.find(p => Array.isArray(p.cardTracker?.pool))?.cardTracker?.pool;
+        const valid = pool?.every(unit =>
+          typeof unit.level === 'number' && Number.isInteger(unit.level) && unit.level >= 1 && unit.level <= 4
+        );
+        view = { ...view, poolHoldings: valid && pool ? { units: pool, at: now() } : undefined };
         players = event.data; revision++;
       } else if (event.key === 'tft_shop') {
         if (event.data.length > 5) return false;

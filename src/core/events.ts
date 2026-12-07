@@ -49,6 +49,11 @@ export const PlayerInfo = z
     is_locale: z.boolean().optional(),
     champions: z.array(ChampionPlacement).default([]),
     coverage: z.enum(['full', 'partial']).optional(),
+    cardTracker: z.object({
+      pool: z.array(ChampionPlacement).max(1000).optional(),
+      poolComplete: z.boolean().optional(),
+      poolPaused: z.boolean().optional(),
+    }).passthrough().optional(),
   })
   .passthrough();
 export type PlayerInfo = z.infer<typeof PlayerInfo>;

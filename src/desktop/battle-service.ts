@@ -7,6 +7,7 @@ import {battleRequest,emptyBattleForecast,type BattleForecast,type BattleRequest
 export function createBattleService(publish:(forecast:BattleForecast)=>void,diagnostic?:(event:Record<string,unknown>)=>void){
   let child:UtilityProcess|null=null,current=emptyBattleForecast(),disposed=false;
   let request:BattleRequest|null=null,key='',sentKey='',serial=0,pendingId=0;
+  let requestGame:string|undefined;
   let crashes=0,retryAt=0;
   let timer:ReturnType<typeof setTimeout>|null=null;
   const started=new Map<number,number>();
@@ -46,12 +47,19 @@ export function createBattleService(publish:(forecast:BattleForecast)=>void,diag
     snapshot:()=>structuredClone(current),
     update(status:ReaderStatus,prior?:OpponentPrior){
       if(disposed)return;
+      if(status.phase==='receiving' && status.matchId && status.fight?.active){
+        if(request && requestGame===status.matchId)return;
+        if(status.lastFrameAt===null || status.lastFrameAt>status.fight.at){
+          if(key){key='';request=null;idle('等待下一次备战棋盘');}
+          return;
+        }
+      }
       let next:BattleRequest|null;
       try{next=battleRequest(status,Date.now(),prior);}catch{next=null;}
       const nextKey=next?JSON.stringify(next):'';
-      if(nextKey===key)return;
+      if(nextKey===key && requestGame===status.matchId)return;
       trace('invalidate',{id:pendingId,round:next?.round,hasBoard:!!next});
-      key=nextKey;request=next;
+      key=nextKey;request=next;requestGame=status.matchId;
       if(!next){idle('等待场上棋盘');return;}
       // Invalidate visible numbers immediately, even while old inference is still in flight.
       set({...emptyBattleForecast('正在更新局面'),phase:'loading',round:next.round,weightSource:next.weightSource});

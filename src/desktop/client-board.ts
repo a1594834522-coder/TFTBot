@@ -1,0 +1,129 @@
+import fs from 'node:fs/promises';
+import {watch,type FSWatcher} from 'node:fs';
+import path from 'node:path';
+import { z } from 'zod';
+import { buildSnapshot } from '../game/roster';
+import { freshReader } from '../game/shop-availability';
+import type { ReaderStatus } from '../recognition/status';
+
+const unit = z.object({
+  championName: z.string().min(1), starLevel: z.number().int().min(1).max(4),
+  itemNames: z.array(z.string()).max(10),
+});
+const player = z.object({
+  riotIdGameName: z.string().min(1), riotIdTagLine: z.string().min(1),
+  health: z.number().finite(), boardPieces: z.array(unit).max(32),
+});
+const stats = z.object({
+  gameId: z.union([z.string(),z.number().int().safe()]), statsBlock: z.object({
+    setCoreName: z.literal('TFTSet19'), players: z.array(player).length(8),
+  }),
+});
+
+export function readClientBoard(value: unknown, log: string, at: number, frames: number): ReaderStatus | null {
+  const result = stats.safeParse(value);
+  if (!result.success) return null;
+  const local = [...log.matchAll(/RGIOPIdentity: Received an updated game name\/tag line: ([^\r\n]+)/g)].at(-1)?.[1].trim();
+  const game = [...log.matchAll(/RGIOPRms: Received RMS[^\r\n]*?'teambuilder\/v1\/tbdGameDtoV1\/tft'[^\r\n]*?payload '\{[^\r\n]*?"gameId":(\d+)/g)].at(-1)?.[1];
+  if (!local || game !== String(result.data.gameId)) return null;
+  const players = result.data.statsBlock.players.map(p => ({
+    summoner:p.riotIdGameName, tag_line:p.riotIdTagLine, health:p.health,
+    is_locale:p.riotIdGameName+'#'+p.riotIdTagLine===local,
+    coverage:'partial' as const,
+    champions:p.boardPieces.map(c=>({name:c.championName,level:c.starLevel,items:c.itemNames,area:'board' as const})),
+  }));
+  if(players.filter(p=>p.is_locale).length!==1 || new Set(players.map(p=>p.summoner+'#'+p.tag_line)).size!==8) return null;
+  return {
+    transport:'client-stats', matchId:game, phase:'receiving', message:'客户端场上快照 · 备战席待同步',
+    testMode:false, frames, lastFrameAt:at, tracker:{revision:frames,snapshot:buildSnapshot(players,players)},
+    cards:{shop:[],augments:[],pickedAugment:null,shopReady:false,augmentsReady:false,round:null},
+  };
+}
+
+/** Replace both areas for each verified player together. Mixing the two sides
+ * of a board-to-bench move from different snapshots can count a unit twice. */
+export function combineClientBoard(frame:ReaderStatus,native:ReaderStatus):ReaderStatus {
+  const fallback={...frame,gameBounds:native.gameBounds};
+  if(frame.matchId && native.matchId && frame.matchId!==native.matchId)return fallback;
+  const lobby=frame.tracker?.snapshot?.players;
+  const other=native.tracker?.snapshot?.players;
+  if(!lobby || !other || !freshReader(native) || other.length!==lobby.length)return fallback;
+  const byName=new Map(other.map(p=>[p.name,p]));
+  if(byName.size!==lobby.length || !lobby.every(p=>byName.has(p.name)))return fallback;
+  const complete=other.filter(p=>p.coverage==='full' && p.placements &&
+    p.placements.every(u=>u.area==='board'||u.area==='bench'||Number.isInteger(u.position)));
+  if(!complete.length)return fallback;
+  if(lobby.every(p=>p.health<=0||complete.some(v=>v.name===p.name)))return native;
+  const full=new Map(complete.map(p=>[p.name,p]));
+  const players=lobby.map(p=>({
+    summoner:p.summoner,tag_line:p.tagLine,health:p.health,is_locale:!!p.isLocal,
+    champions:(full.get(p.name)??p).placements??[],coverage:full.has(p.name)?'full' as const:'partial' as const,
+  }));
+  return {...fallback,tracker:{revision:native.tracker!.revision+frame.tracker!.revision,snapshot:buildSnapshot(players,players)}};
+}
+
+export function createClientBoardReader(directory:string, changed:()=>void) {
+  const file = path.join(directory,'TFTEoGStats.json');
+  const gameLog=path.join(directory,'TFT.log');
+  let frame:ReaderStatus|null=null, lastWrite=0, frames=0, busy=false, closed=false;
+  let fight:ReaderStatus['fight'], phaseBusy=false, logSize=-1;
+  async function pollPhase(){
+    if(closed||phaseBusy||!frame)return;
+    phaseBusy=true;
+    try{
+      const log=await fs.open(gameLog,'r');
+      try{
+        const {size}=await log.stat();
+        if(size===logSize)return;
+        if(size<logSize)fight=undefined;
+        const start=Math.max(0,size-65536);
+        const bytes=Buffer.alloc(size-start);
+        const read=await log.read(bytes,0,bytes.length,start);
+        logSize=size;
+        const next=clientFightPhase(bytes.subarray(0,read.bytesRead).toString('utf8'));
+        if(!closed && next && next.at!==fight?.at){fight=next;changed();}
+      }finally{await log.close();}
+    }catch{/* The client rotates the log between sessions. */}
+    finally{phaseBusy=false;}
+  }
+  let watcher:FSWatcher|undefined;
+  try {
+    watcher=watch(directory,(_event,name)=>{
+      if(name?.toString().toLowerCase()==='tfteogstats.json')void poll();
+      if(name?.toString().toLowerCase()==='tft.log')void pollPhase();
+    });
+    watcher.on('error',()=>watcher?.close());
+  }catch{/* The game may create its log directory after the assistant starts. */}
+  async function poll() {
+    if(busy || closed)return;
+    busy=true;
+    try {
+      const stat=await fs.stat(file);
+      if(stat.mtimeMs===lastWrite || stat.size>1024*1024 || Date.now()-stat.mtimeMs>90000)return;
+      const [json,log]=await Promise.all([fs.readFile(file,'utf8'),fs.readFile(path.join(directory,'TFT.log'),'utf8')]);
+      const next=readClientBoard(JSON.parse(json),log,stat.mtimeMs,frames+1);
+      if(closed)return;
+      if(frame?.matchId!==next?.matchId){fight=undefined;logSize=-1;}
+      frame=next;
+      if(next){lastWrite=stat.mtimeMs;frames++;}
+      changed();
+    }catch{/* The client may be replacing either file. Retry on the next poll. */}
+    finally{busy=false;}
+  }
+  const timer=setInterval(()=>{void poll();void pollPhase();},1000);
+  return {
+    apply(native:ReaderStatus):ReaderStatus {
+      if(native.testMode || native.phase==='stopped' || !frame || !freshReader(frame))return native;
+      const combined=combineClientBoard(frame,native);
+      return {...combined,matchId:frame.matchId,fight:fight && Date.now()-fight.at<120000 ? fight : undefined};
+    },
+    dispose(){closed=true;watcher?.close();clearInterval(timer);},
+  };
+}
+
+export function clientFightPhase(log:string):ReaderStatus['fight'] {
+  const match=[...log.matchAll(/^\[(\d{4})\.(\d\d)\.(\d\d)-(\d\d)\.(\d\d)\.(\d\d):(\d{3})\][^\r\n]*?Scheduled phase garbage collection[^\r\n]*?Phase\[ETFTPhaseType::(PlanningDeparture|CombatDeparture|DraftDeparture)\]/gm)].at(-1);
+  if(!match)return undefined;
+  const [,year,month,day,hour,minute,second,ms,phase]=match;
+  return {active:phase==='PlanningDeparture',at:Date.UTC(+year,+month-1,+day,+hour,+minute,+second,+ms)};
+}

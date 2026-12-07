@@ -28,6 +28,12 @@ it('局内记牌可直接查全赛季英雄，提示差一张升星并合计其�
     own:0,holders:[],remaining:undefined,
   });
 });
+it('采集组件启动失败时保留主进程错误，即使独立记牌通道仍为停止状态',()=>{
+  const s=status();
+  s.phase='error';s.message='GEP 加载失败，错误 126';
+  s.scoreboard={phase:'stopped',message:'全场记牌已停止',frames:0,lastFrameAt:null};
+  expect(liveTracker(s,[])).toMatchObject({error:s.message,complete:false});
+});
 it('头像剩余数与全场牌池一致，金币使用真实等级；无等级不假设8级',()=>{
   const s=status(),m=overlayModel(s),card=m.card('DA_Annie19');
   expect(m.complete).toBe(true);expect(card.remaining).toBe(22);expect(card.result?.meanGold).toBeGreaterThan(0);

@@ -13,8 +13,8 @@ export async function ensureOriginalAsset(file: string, bytes: Buffer) {
   }
 }
 /** Extract unchanged provider files under the portable installation, so the game can read them. */
-export async function prepareOriginalAssets(cacheRoot: string): Promise<string> {
-  const archive = await fs.readFile('E:/amumu/resources/apps/amumu.bin');
+export async function prepareOriginalAssets(cacheRoot: string, resources: string): Promise<string> {
+  const archive = await fs.readFile(path.join(resources, 'apps', 'amumu.bin'));
   let end = archive.length - 22;
   for (; end >= Math.max(0, archive.length - 65557); end--) if (archive.readUInt32LE(end) === 0x06054b50) break;
   if (end < 0 || archive.readUInt32LE(end) !== 0x06054b50) throw new Error('原版插件包格式无效');

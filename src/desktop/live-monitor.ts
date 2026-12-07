@@ -67,8 +67,8 @@ export function createLiveMonitor(directory: string,limits:TraceLimits&{detailed
         if(decisionTimer){clearTimeout(decisionTimer);decisionTimer=null;}pending=null;
       }
       const summary={phase:status.phase,message:status.message,testMode:status.testMode,frames:status.frames,lastFrameAt:status.lastFrameAt,scoreboard:status.scoreboard,level:status.cards.level,shopReady:status.cards.shopReady,augmentsReady:status.cards.augmentsReady,shop:status.cards.shop,augments:status.cards.augments,gameBounds:status.gameBounds,alive:status.tracker?.snapshot?.alive,missingPlayers:status.tracker?.snapshot?.players.filter(p=>p.health>0 && (p.placements===undefined || p.coverage==='partial')).map(p=>p.name),owned:status.tracker?.snapshot?.ownedByName,keys};
-      const fingerprint=JSON.stringify([status.phase,status.message,status.cards.shopReady,status.cards.augmentsReady,!!status.gameBounds]);
-      if(force || fingerprint!==lastStatus || Date.now()-lastWrite>2000){note({type:'reader-status',...summary});lastStatus=fingerprint;lastWrite=Date.now();}
+      const fingerprint=JSON.stringify([status.phase,status.message,status.cards.shopReady,status.cards.augmentsReady,!!status.gameBounds,status.fight?.at]);
+      if(force || fingerprint!==lastStatus || Date.now()-lastWrite>2000){note({type:'reader-status',...summary,transport:status.transport,fight:status.fight});lastStatus=fingerprint;lastWrite=Date.now();}
     },
     note(type:string,data:unknown){note({type,data});},
     flush:()=>{recordDecision();return trace.flush();},

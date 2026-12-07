@@ -46,7 +46,7 @@ npm run metatft:sync      # 更新 MetaTFT 阵容 / 前期快照（需先 npx vi
 
 | 窗口 | URL | 组件 |
 | --- | --- | --- |
-| 局内记牌器（F8 展开，Ctrl+Shift+F8 控制显示） | `#live-tracker` | `LiveTrackerApp.vue` |
+| 局内记牌器（Ctrl+Alt+T 展开，Ctrl+Shift+F8 控制显示） | `#live-tracker` | `LiveTrackerApp.vue` |
 | 贴合游戏窗口的对手胜率层 | `#live-battle` | `LiveBattleApp.vue` |
 | 旧版冒烟测试窗口 | `tftbot://app/index.html`、`#overlay`、`#augment-overlay` | `DesktopApp.vue`、`OverlayApp.vue`、`AugmentOverlayApp.vue` |
 

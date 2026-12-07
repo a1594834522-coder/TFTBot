@@ -6,17 +6,18 @@ const players = [
   { id: 'b#2', name: '妖residue', health: 81 },
 ];
 
-function frame(faces: Array<{ y: number; shade: number }>) {
+function frame(faces: Array<{ y: number; shade: number; rim?: 'low-health' | 'eliminated' }>) {
   const width = 1920, height = 1080;
   const strip = leaderboardStrip(width, height);
   const pixels = Buffer.alloc(strip.width * strip.height * 4);
-  for (const { y, shade } of faces) {
+  for (const { y, shade, rim } of faces) {
     const centerX = width - height * .036;
-    for (let py = y - 31; py <= y + 31; py++) for (let x = Math.floor(centerX) - 27; x <= centerX + 27; x++) {
+    for (let py = y - 33; py <= y + 33; py++) for (let x = Math.floor(centerX) - 33; x <= centerX + 33; x++) {
       const distance = Math.hypot(x - centerX, py - y);
       const offset = ((py - strip.y) * strip.width + x - strip.x) * 4;
-      if (distance < 20) pixels.set([shade, shade, shade, 255], offset);
-      else if (distance >= 21 && distance <= 26) pixels.set([21, 49, 226, 255], offset);
+      if (distance < 20) pixels.set([shade, shade, rim === 'low-health' ? 220 : shade, 255], offset);
+      else if (!rim && distance >= 21 && distance <= 26) pixels.set([21, 49, 226, 255], offset);
+      else if (rim && distance >= 28 && distance <= 31) pixels.set([40, 116, 145, 255], offset);
     }
   }
   return { width, height, strip, pixels };
@@ -34,6 +35,10 @@ describe('opponent portrait binding', () => {
     expect(resolver.read(evidence, first, players, 'a').map(p => p.id)).toEqual(['a#1']);
     expect(resolver.read(evidence, first, players, 'a').map(p => p.id)).toEqual(['a#1', 'b#2']);
     const swapped = frame([{ y: 300, shade: 180 }, { y: 400, shade: 45 }]);
+    const fast=resolver.track(swapped,players,'a');
+    expect(fast.map(row=>row.id)).toEqual(['b#2','a#1']);
+    expect(resolver.track(frame([{y:300,shade:45},{y:400,shade:45}]),players,'a')).toEqual([]);
+    expect(resolver.track(swapped,players,'another lobby')).toEqual([]);
     const result = resolver.read([], swapped, players, 'a');
     expect(result.find(row => row.id === 'a#1')!.y).toBeGreaterThan(result.find(row => row.id === 'b#2')!.y);
     expect(resolver.read([], frame([]), players, 'a')).toEqual([]);
@@ -50,6 +55,13 @@ describe('opponent portrait binding', () => {
     const atlas = leaderboardTextFrame(visible)!;
     expect(atlas.map([{text:'林北',x:24,y:30,width:60,height:10}], 2)[0])
       .toMatchObject({text:'林北',x:12,width:30,height:5});
+  });
+
+  it('locates the small gold rim when the red health arc is gone and skips eliminated portraits', () => {
+    const visible = frame([{ y: 300, shade: 80, rim: 'low-health' }, { y: 400, shade: 180, rim: 'eliminated' }]);
+    expect(leaderboardTextFrame(visible)).not.toBeNull();
+    const words = [word(visible, '林北', 300), word(visible, '妖residue', 400)];
+    expect(new LeaderboardIdentity().read(words, visible, players, 'a').map(row => row.id)).toEqual(['a#1']);
   });
 
   it('resolves the one remaining portrait only after two complete, consistent observations', () => {

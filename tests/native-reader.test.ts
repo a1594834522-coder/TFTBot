@@ -1,10 +1,12 @@
 import { EventEmitter } from 'node:events';
 import fs from 'node:fs/promises';
+import path from 'node:path';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { createNativeReader } from '../src/desktop/native-reader';
 import { dataset } from '../src/game/tft-data';
 import { bundledAugmentTiers } from '../src/game/metatft-augments';
 import { utilityProcess } from 'electron';
+import { prepareOriginalAssets } from '../src/desktop/original-assets';
 
 vi.mock('electron', () => ({ utilityProcess: { fork: vi.fn() } }));
 vi.mock('../src/desktop/original-assets', () => ({ prepareOriginalAssets: vi.fn(async () => 'test-provider.dll') }));
@@ -20,6 +22,24 @@ beforeEach(() => {
 });
 const frame = (key: string, value: unknown) => ({ type: 'frame', payload: new TextEncoder().encode(JSON.stringify({ type: 'info', category: 'game_info', key, value: JSON.stringify(value) })) });
 describe('独立原生采集子进程生命周期', () => {
+  it('更换 Amumu 版本时从同一目录读取插件包、原生桥接和后台服务', async () => {
+    const resources = path.resolve('replacement/resources');
+    const win64 = path.join(resources, 'win64');
+    vi.stubEnv('TFTBOT_AMUMU_RESOURCES', resources);
+    const reader = createNativeReader(() => {}, { cacheRoot: 'test' });
+    try {
+      await reader.start();
+      expect(prepareOriginalAssets).toHaveBeenCalledWith('test', resources);
+      const [module, , plugin, service] = vi.mocked(utilityProcess.fork).mock.lastCall![1]!;
+      expect(module).toBe(path.join(win64, 'node-native.node'));
+      expect(plugin).toBe('test-provider.dll');
+      expect(service).toBe(path.join(win64, 'amumu.exe'));
+    } finally {
+      await reader.dispose();
+      vi.unstubAllEnvs();
+    }
+  });
+
   it('全场模块独立崩溃不会清掉商店与海克斯，停止时拒绝迟到快照',async()=>{
     const reader=createNativeReader(()=>{},{cacheRoot:'test',testMode:true});await reader.start();
     workers[0].emit('message',frame('tft_shop',dataset.characters.slice(0,5).map(c=>({name:c.character_id}))));

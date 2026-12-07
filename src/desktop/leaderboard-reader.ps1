@@ -3,11 +3,17 @@ $ErrorActionPreference = 'Stop'
 [Console]::OutputEncoding = [Text.UTF8Encoding]::new($false)
 
 Add-Type -AssemblyName System.Runtime.WindowsRuntime
+Add-Type -AssemblyName System.Drawing
 Add-Type -TypeDefinition @'
 using System;
 using System.Runtime.InteropServices;
 using System.Text;
 public static class TftForeground {
+    [StructLayout(LayoutKind.Sequential)] public struct Rect { public int left, top, right, bottom; }
+    [StructLayout(LayoutKind.Sequential)] public struct Point { public int x, y; }
+    [DllImport("user32.dll")] public static extern bool GetClientRect(IntPtr window, out Rect bounds);
+    [DllImport("user32.dll")] public static extern bool ClientToScreen(IntPtr window, ref Point origin);
+    [DllImport("user32.dll")] public static extern IntPtr SetThreadDpiAwarenessContext(IntPtr context);
     [DllImport("user32.dll")] public static extern IntPtr GetForegroundWindow();
     [DllImport("user32.dll", CharSet=CharSet.Unicode)] public static extern int GetWindowText(IntPtr handle, StringBuilder text, int size);
     [DllImport("user32.dll", CharSet=CharSet.Unicode)] public static extern int GetClassName(IntPtr handle, StringBuilder text, int size);
@@ -43,6 +49,19 @@ function Get-GameWindow {
     return $null
 }
 
+function Get-GameBounds([string]$game) {
+    if (!$game) { return $null }
+    $dpi = [TftForeground]::SetThreadDpiAwarenessContext([IntPtr](-4))
+    try {
+        $handle = [IntPtr]([long]$game)
+        $bounds = [TftForeground+Rect]::new()
+        $origin = [TftForeground+Point]::new()
+        if ([TftForeground]::GetClientRect($handle,[ref]$bounds) -and [TftForeground]::ClientToScreen($handle,[ref]$origin)) {
+            return @{x=$origin.x;y=$origin.y;width=$bounds.right;height=$bounds.bottom}
+        }
+    } finally { [void][TftForeground]::SetThreadDpiAwarenessContext($dpi) }
+}
+
 function Read-Names([string]$png) {
     if ($null -eq $ocr) { throw 'Windows OCR is unavailable' }
     $stream = [Activator]::CreateInstance($streamType)
@@ -69,13 +88,51 @@ function Read-Names([string]$png) {
     }
 }
 
+function Get-GameStrip {
+    $previousDpi = [TftForeground]::SetThreadDpiAwarenessContext([IntPtr](-4))
+    $bitmap = $null
+    $graphics = $null
+    $stream = $null
+    try {
+        $game = Get-GameWindow
+        if (!$game) { return $null }
+        $handle = [IntPtr]([long]$game)
+        $bounds = [TftForeground+Rect]::new()
+        $origin = [TftForeground+Point]::new()
+        if (![TftForeground]::GetClientRect($handle,[ref]$bounds) -or ![TftForeground]::ClientToScreen($handle,[ref]$origin)) { return $null }
+        $w = $bounds.right
+        $h = $bounds.bottom
+        if ($h -lt 480 -or $h -gt 4320 -or $w -lt 640 -or $w -gt 8192) { return $null }
+        $sw = [int][Math]::Round($h*.36)
+        $sh = [int][Math]::Round($h*.645)
+        $x = $w-$sw
+        $y = [int][Math]::Round($h*.135)
+        $bitmap = [Drawing.Bitmap]::new($sw,$sh)
+        $graphics = [Drawing.Graphics]::FromImage($bitmap)
+        $graphics.CopyFromScreen($origin.x+$x,$origin.y+$y,0,0,$bitmap.Size)
+        $at = [DateTimeOffset]::UtcNow.ToUnixTimeMilliseconds()
+        if ((Get-GameWindow) -ne $game) { return $null }
+        $stream = [IO.MemoryStream]::new()
+        $bitmap.Save($stream,[Drawing.Imaging.ImageFormat]::Png)
+        return @{ window=$game; width=$w; height=$h; x=$x; y=$y; at=$at; png=[Convert]::ToBase64String($stream.ToArray()) }
+    } finally {
+        if ($stream) { $stream.Dispose() }
+        if ($graphics) { $graphics.Dispose() }
+        if ($bitmap) { $bitmap.Dispose() }
+        [void][TftForeground]::SetThreadDpiAwarenessContext($previousDpi)
+    }
+}
+
 while ($null -ne ($line = [Console]::ReadLine())) {
     $id = $null
     try {
         $request = ConvertFrom-Json -InputObject $line
         $id = $request.id
         if ($request.action -eq 'foreground') {
-            $result = @{ id = $id; window = Get-GameWindow }
+            $game = Get-GameWindow
+            $result = @{ id = $id; window = $game; bounds = Get-GameBounds $game }
+        } elseif ($request.action -eq 'strip') {
+            $result = @{ id = $id; strip = Get-GameStrip }
         } elseif ($request.action -eq 'recognize' -and $request.png) {
             $result = @{ id = $id; words = @(Read-Names $request.png) }
         } else {

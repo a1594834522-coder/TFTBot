@@ -4,6 +4,7 @@ import type {ChampionPlacement} from '../core/events';
 import {normalizeShopHero} from './shop-mechanics';
 import {isGeneratedUnit} from './shop-mechanics';
 import {combatHeroId} from './combat-unit-identity';
+import {freshReader} from './shop-availability';
 
 export interface OpponentPrior {round:string;source:'native'|'manual'|'vision';weights:Record<string,number>}
 export interface BattleTarget {id:string;name:string;weight:number;board:BattleBoard|null;gaps:string[]}
@@ -61,7 +62,7 @@ function compatibleObservedForms(current:ChampionPlacement[],observed:ChampionPl
 
 /** Build a bounded, personal-data-minimal worker request. Player names never leave this machine. */
 export function battleRequest(status:ReaderStatus|null,now=Date.now(),prior?:OpponentPrior):BattleRequest|null{
-  if(status?.phase!=='receiving'||status.lastFrameAt===null||now-status.lastFrameAt<0||now-status.lastFrameAt>15000)return null;
+  if(!status||!freshReader(status,now))return null;
   const players=status.tracker?.snapshot?.players??[],locals=players.filter(p=>p.isLocal&&p.health>0);
   if(locals.length!==1)return null;
   const local=locals[0],round=status.cards.round??null,observations=status.cards.battleBoards;

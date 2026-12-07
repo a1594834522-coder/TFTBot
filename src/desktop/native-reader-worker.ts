@@ -2,7 +2,7 @@ import path from 'node:path';
 import { createRequire } from 'node:module';
 import { startOriginalProvider } from './original-provider';
 const requireNative = createRequire(__filename);
-const [nativeFile, channel, pluginFile] = process.argv.slice(2);
+const [nativeFile, channel, pluginFile, serviceFile] = process.argv.slice(2);
 const send = (message: unknown) => process.parentPort?.postMessage(message);
 let client: { connect(): void; destroy(): void } | undefined;
 let invokeScoreboard: ((method:string,value:unknown)=>Promise<{success:boolean;message:string}>) | undefined;
@@ -26,7 +26,7 @@ try {
       } catch { send({ type: 'window-bounds', bounds: null }); }
     }, 500);
   }
-  if (pluginFile) provider = startOriginalProvider(native, pluginFile, (message, error, reset, diagnostic) => send({ type: diagnostic ? 'provider-log' : 'provider-status', message, error, reset }), {
+  if (pluginFile) provider = startOriginalProvider(native, pluginFile, serviceFile, (message, error, reset, diagnostic) => send({ type: diagnostic ? 'provider-log' : 'provider-status', message, error, reset }), {
     stopped:stopScoreboard,
     ready:context=>{
       stopScoreboard();

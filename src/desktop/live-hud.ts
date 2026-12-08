@@ -71,7 +71,11 @@ export function createLiveHud(reconnect: () => void, smoke = false, headless = f
       x: bounds.x + 12, y: bounds.y + 10,
       width: Math.min(488, bounds.width - 24), height: expanded ? Math.min(385, bounds.height - 20) : 42,
     }, true);
-    place(battle, bounds, showBattle);
+    // The opponent badges sit beside the right-hand leaderboard (game-height × 0.36 wide,
+    // see leaderboardStrip); a full-game transparent layer made Windows composite the
+    // whole frame. Full height keeps the renderer's vh-based sizes unchanged.
+    const strip = Math.min(bounds.width, Math.round(bounds.height * .36));
+    place(battle, { x: bounds.x + bounds.width - strip, y: bounds.y, width: strip, height: bounds.height }, showBattle);
   }
   function setExpanded(value: boolean) {
     if (expanded === value) return;

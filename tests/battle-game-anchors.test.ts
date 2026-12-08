@@ -22,3 +22,13 @@ it('shows a missing prediction and drops a stale avatar mapping in the game HUD'
   status.opponentVision!.at-=7000;
   expect(await render()).not.toContain('data-player-winrate');
 });
+
+it('places badges from the right edge in game-height units when the layer only covers the right strip',async()=>{
+  const status: ReaderStatus={phase:'receiving',lastFrameAt:Date.now(),message:'test',transport:'original-native',testMode:true,frames:1,
+    gameBounds:{x:0,y:0,width:1920,height:1080},
+    cards:{round:'4-1',shop:[],augments:[],pickedAugment:null,shopReady:false,augmentsReady:false},
+    opponentVision:{round:'4-1',at:Date.now(),message:'test',rows:[{id:'a',x:.94,y:.4}],candidates:[]}};
+  const html=await renderToString(createSSRApp({render:()=>h(BattleGameAnchors,{status,forecast:null,showHeadline:false,rightStrip:true})}));
+  // (1-.94) × 1920/1080 × 100vh = 10.667vh from the right edge, no left offset.
+  expect(html).toContain('right:10.667vh');expect(html).not.toContain('left:94%');expect(html).toContain('top:40%');
+});

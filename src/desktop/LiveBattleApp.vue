@@ -16,4 +16,4 @@ onMounted(async () => {
 onUnmounted(() => off.forEach(dispose => dispose()));
 </script>
 
-<template><BattleGameAnchors :status="status" :forecast="forecast" :show-headline="false" /></template>
+<template><BattleGameAnchors :status="status" :forecast="forecast" :show-headline="false" right-strip /></template>

@@ -28,8 +28,15 @@ export function createRollingTrace(directory:string,limits:TraceLimits={}){
     const line=JSON.stringify({at:new Date().toISOString(),type:'trace-backpressure',records:droppedRecords,bytes:droppedBytes,reason:'write-queue-full'})+'\n';
     droppedRecords=0;droppedBytes=0;return line;
   }
+  // Single writer: after one directory scan the sizes are tracked in memory, so a
+  // record costs one append instead of mkdir+readdir+lstat. Rotation and any
+  // failure fall back to a fresh scan.
+  let known:Awaited<ReturnType<typeof inventory>>|null=null;
   async function store(line:string){
-      let size=Buffer.byteLength(line),state=await inventory();
+    try{await storeKnown(line);}catch(error){known=null;throw error;}
+  }
+  async function storeKnown(line:string){
+      let size=Buffer.byteLength(line),state=known??await inventory();known=null;
       if(size>maxFileBytes){line=JSON.stringify({at:new Date().toISOString(),type:'trace-entry-omitted',bytes:size,reason:'entry-exceeds-segment'})+'\n';size=Buffer.byteLength(line);}
       if(state.bytes+size>maxFileBytes&&state.bytes){
         for(const entry of state.archives){
@@ -42,9 +49,10 @@ export function createRollingTrace(directory:string,limits:TraceLimits={}){
       let total=state.bytes+state.archives.reduce((n,e)=>n+e.bytes,0)+size;
       for(const entry of state.archives){
         if(entry.index<=maxArchives&&total<=maxTotalBytes)continue;
-        await fs.unlink(checked(entry.file));total-=entry.bytes;
+        await fs.unlink(checked(entry.file));total-=entry.bytes;entry.bytes=-1;
       }
       await fs.appendFile(checked(active),line,'utf8');
+      known={bytes:state.bytes+size,archives:state.archives.filter(entry=>entry.bytes>=0)};
   }
   function append(line:string){
     const bytes=Buffer.byteLength(line);

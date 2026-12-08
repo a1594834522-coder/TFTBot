@@ -1,4 +1,4 @@
-import * as tf from '@tensorflow/tfjs';
+import * as tf from './tf';
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import {createHash} from 'node:crypto';
@@ -24,6 +24,7 @@ export async function loadBattleModel(directory:string,cacheOptions:BattleCacheO
   const bindings=raw.modelTopology.model_config.config.input_layers;
   if(!Array.isArray(bindings)||bindings.length!==inputLayers.length||bindings.some((b:any)=>!Array.isArray(b)||typeof b[0]!=='string'))throw Error('Invalid model input bindings');
   const inputNames=bindings.map((b:any)=>b[0] as string);
+  if(!tf.findBackend('cpu'))throw new Error(`tfjs CPU backend ${tf.cpuBackendVersion} is not registered`);
   await tf.setBackend('cpu');await tf.ready();
   const specs=raw.weightsManifest.flatMap((group:any)=>group.weights);
   if(raw.weightsManifest.length!==1||raw.weightsManifest[0].paths.join()!=='group1-shard1of1.bin')throw new Error('Unsupported model shard layout');

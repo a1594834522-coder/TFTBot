@@ -1,4 +1,4 @@
-import * as tf from '@tensorflow/tfjs';
+import * as tf from './tf';
 import {encodeBattleBoard,type BattleBoard,type BattleLookups} from '../game/battle-model-encoding';
 
 interface Representation {embedding:number[];strength:number}

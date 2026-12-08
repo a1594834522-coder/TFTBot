@@ -8,7 +8,8 @@ import {createHash} from 'node:crypto';
 export function createLiveMonitor(directory: string,limits:TraceLimits&{detailed?:boolean}={}) {
   const detailed=limits.detailed===true,trace=createRollingTrace(directory,{...(detailed?{maxFileBytes:50_000_000,maxArchives:8}:{}),...limits});
   const packetStates=new Map<string,{hash:string;at:number;skipped:number;accepted:boolean}>();
-  const decisionInterval=detailed?100:250;
+  // Normal builds keep a coarser decision trace; the development build records every 100 ms.
+  const decisionInterval=detailed?100:1000;
   let lastStatus = '', lastWrite = 0,lastDecision='',lastDecisionWrite=0;
   let decisionTimer:ReturnType<typeof setTimeout>|null=null,pending:{status:ReaderStatus;at:number}|null=null;
   const keys: Record<string,{received:number;accepted:number;lastAt:string}> = {};

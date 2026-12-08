@@ -4,14 +4,28 @@ import { liveTracker } from '../game/live-tracker';
 import { unitPopularity } from '../game/unit-popularity';
 import type { ReaderStatus } from '../recognition/status';
 import { trackerShortcut } from './hud-hotkeys';
+import { readerFreshMs } from '../game/reader-freshness';
 
 const status = shallowRef<ReaderStatus | null>(null);
 const expanded = ref(true);
 const pinned = ref<string[]>([]);
 const cost = ref(0);
 const selectedId = ref('');
+/** `now` drives the full tracker model and only moves on a new status or a freshness
+ * deadline; `clock` ticks every second for the "N 秒前" label alone. */
 const now = ref(Date.now());
+const clock = ref(Date.now());
 const book = computed(() => liveTracker(status.value, pinned.value, now.value));
+let deadline: ReturnType<typeof setTimeout> | undefined;
+function refresh() {
+  clearTimeout(deadline); deadline = undefined;
+  const value = status.value, t = Date.now(); now.value = t;
+  if (!value) return;
+  const next = [value.lastFrameAt != null ? value.lastFrameAt + readerFreshMs(value) : NaN,
+    value.cards.poolHoldings ? value.cards.poolHoldings.at + 12000 : NaN].filter(d => Number.isFinite(d) && d > t);
+  if (next.length) deadline = setTimeout(refresh, Math.min(...next) - t + 1);
+}
+watch(status, refresh);
 const popularity = unitPopularity();
 const ORDER_KEY = 'tftbot.tracker.order.v1';
 function readOrder() {
@@ -77,7 +91,7 @@ function dropOn(id: string) {
 }
 const selected = computed(() => book.value.rows.find(card => card.id === selectedId.value));
 const trackerStatus = computed(() => book.value.error || (book.value.boardOnly
-  ? '已见持牌 · 备战席 '+book.value.benches+'/'+book.value.alive+' · '+Math.max(0,Math.floor((now.value-status.value!.lastFrameAt!)/1000))+' 秒前'
+  ? '已见持牌 · 备战席 '+book.value.benches+'/'+book.value.alive+' · '+Math.max(0,Math.floor((clock.value-status.value!.lastFrameAt!)/1000))+' 秒前'
   : book.value.complete ? '剩余张数' : '正在同步全场棋盘'));
 function count(card:typeof book.value.rows[number]){
   return book.value.boardOnly ? card.holders.reduce((sum,h)=>sum+h.copies,0) : card.remaining ?? '—';
@@ -104,12 +118,12 @@ let timer: ReturnType<typeof setInterval> | undefined;
 onMounted(async () => {
   off.push(window.tftDesktop.onReader(value => { status.value = value; }),
     window.tftDesktop.onLiveTracker(value => { expanded.value = value; }));
-  timer = setInterval(() => { now.value = Date.now(); }, 1000);
+  timer = setInterval(() => { clock.value = Date.now(); }, 1000);
   status.value = await window.tftDesktop.readerSnapshot();
   expanded.value = await window.tftDesktop.liveTracker('snapshot');
   syncRows();
 });
-onUnmounted(() => { off.forEach(dispose => dispose()); clearInterval(timer); if (syncTimer) clearTimeout(syncTimer); });
+onUnmounted(() => { off.forEach(dispose => dispose()); clearInterval(timer); clearTimeout(deadline); if (syncTimer) clearTimeout(syncTimer); });
 </script>
 
 <template>

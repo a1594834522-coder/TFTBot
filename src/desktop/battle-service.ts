@@ -64,6 +64,8 @@ export function createBattleService(publish:(forecast:BattleForecast)=>void,diag
    * them on every bench move made the badges flicker to "—". */
   const showingRound=(round:string|null)=>current.phase==='ready'&&current.round===round;
   return {
+    /** Start the worker ahead of the first board so model loading overlaps game start-up. */
+    warm(){if(!disposed&&Date.now()>=retryAt)spawn();},
     snapshot:()=>structuredClone(current),
     update(status:ReaderStatus,prior?:OpponentPrior){
       if(disposed)return;

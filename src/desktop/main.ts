@@ -102,8 +102,9 @@ async function runLiveHudSmoke(hud: ReturnType<typeof createLiveHud>, forecast: 
   await wait();
   const pinned = await readTracker(`Array.from(document.querySelectorAll('[data-tracked-unit]')).some(r => r.dataset.trackedUnit === ${JSON.stringify(unit)})`);
   if (!pinned || hud.tracker.getBounds().height !== 42) throw new Error('记牌器收起后置顶失效');
-  const badge = await readBattle("Array.from(document.querySelectorAll('[data-player-winrate]')).map(r => ({id:r.dataset.playerWinrate,top:r.style.top,left:r.style.left,text:r.textContent}))");
-  if (!badge.some((row: { id: string; top: string; left: string }) => row.id === '协议对手#002' && row.top === '25%' && row.left === '94%')) {
+  // The battle layer covers only the right strip: check the badge's right edge lands at x=.94 of the game.
+  const badge = await readBattle("Array.from(document.querySelectorAll('[data-player-winrate]')).map(r => ({id:r.dataset.playerWinrate,top:r.style.top,gap:innerWidth-r.getBoundingClientRect().right,expected:.06*screen.width/screen.height*innerHeight}))");
+  if (!badge.some((row: { id: string; top: string; gap: number; expected: number }) => row.id === '协议对手#002' && row.top === '25%' && Math.abs(row.gap - row.expected) < 2)) {
     throw new Error('对手胜率角标未按身份和画面位置对齐');
   }
   if (smokeDir) {
@@ -128,6 +129,7 @@ async function start() {
   monitor?.note('app-runtime',{development:developmentMonitor,version:applicationVersion,pid:process.pid,executable:app.getPath('exe'),appPath:app.getAppPath(),userData:app.getPath('userData'),
     ...(developmentMonitor?{mainSha256:createHash('sha256').update(await fs.readFile(__filename)).digest('hex')}:{}),versions:{electron:process.versions.electron,node:process.versions.node,chrome:process.versions.chrome}});
   const battles=createBattleService(value=>{for(const target of [window,overlayWindow,augmentWindow])if(target&&!target.isDestroyed())target.webContents.send('desktop:battle:update',value);liveHud?.send('desktop:battle:update',value);syncAugmentLayer(reader.snapshot());monitor?.note('battle-forecast',value);},developmentMonitor?event=>monitor?.note('decision-diagnostic',event):undefined);
+  if(!smoke)battles.warm();
   function notifyReader(){const status=reader.snapshot();publishReader(status);monitor?.status(status);}
   const clientBoard=!smoke && process.env.LOCALAPPDATA ? createClientBoardReader(path.join(process.env.LOCALAPPDATA,'TFT','Saved','Logs'),notifyReader) : null;
   const nativeReader = createNativeReader(notifyReader, { onNativeLog: message=>monitor?.note('native-overlay',message), onPacket: (payload, accepted) => monitor?.packet(payload,accepted), cacheRoot: path.join(path.dirname(app.getPath('exe')), 'resources', 'tftbot-native'), ...(nativeSmoke ? { testMode: true, channel: process.env.TFTBOT_TEST_CHANNEL } : {}) });

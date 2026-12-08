@@ -1,6 +1,7 @@
 import fs from 'node:fs/promises';
 import {watch,type FSWatcher} from 'node:fs';
 import path from 'node:path';
+import { StringDecoder } from 'node:string_decoder';
 import { z } from 'zod';
 import { buildSnapshot } from '../game/roster';
 import { freshReader } from '../game/shop-availability';
@@ -20,11 +21,20 @@ const stats = z.object({
   }),
 });
 
-export function readClientBoard(value: unknown, log: string, at: number, frames: number): ReaderStatus | null {
+const LOCAL_ID=/RGIOPIdentity: Received an updated game name\/tag line: ([^\r\n]+)/g;
+const GAME_ID=/RGIOPRms: Received RMS[^\r\n]*?'teambuilder\/v1\/tbdGameDtoV1\/tft'[^\r\n]*?payload '\{[^\r\n]*?"gameId":(\d+)/g;
+export interface ClientLogIdentity { local?: string; game?: string }
+/** Latest local Riot ID and game id in a log fragment; missing values keep `previous`. */
+export function clientLogIdentity(log: string, previous: ClientLogIdentity = {}): ClientLogIdentity {
+  return {
+    local: [...log.matchAll(LOCAL_ID)].at(-1)?.[1].trim() ?? previous.local,
+    game: [...log.matchAll(GAME_ID)].at(-1)?.[1] ?? previous.game,
+  };
+}
+export function readClientBoard(value: unknown, log: string | ClientLogIdentity, at: number, frames: number): ReaderStatus | null {
   const result = stats.safeParse(value);
   if (!result.success) return null;
-  const local = [...log.matchAll(/RGIOPIdentity: Received an updated game name\/tag line: ([^\r\n]+)/g)].at(-1)?.[1].trim();
-  const game = [...log.matchAll(/RGIOPRms: Received RMS[^\r\n]*?'teambuilder\/v1\/tbdGameDtoV1\/tft'[^\r\n]*?payload '\{[^\r\n]*?"gameId":(\d+)/g)].at(-1)?.[1];
+  const { local, game } = typeof log === 'string' ? clientLogIdentity(log) : log;
   if (!local || game !== String(result.data.gameId)) return null;
   const players = result.data.statsBlock.players.map(p => ({
     summoner:p.riotIdGameName, tag_line:p.riotIdTagLine, health:p.health,
@@ -76,6 +86,27 @@ export function createClientBoardReader(directory:string, changed:()=>void) {
   const gameLog=path.join(directory,'TFT.log');
   let frame:ReaderStatus|null=null, lastWrite=0, frames=0, busy=false, closed=false;
   let fight:ReaderStatus['fight'], phaseBusy=false, logSize=-1;
+  // TFT.log grows to many MB per session; scan only the bytes appended since the
+  // last read instead of reading and regex-scanning the whole file every round.
+  let identity:ClientLogIdentity={}, scannedTo=0, carry='', decoder=new StringDecoder('utf8');
+  async function scanIdentity(){
+    const log=await fs.open(gameLog,'r');
+    try{
+      const {size}=await log.stat();
+      if(size<scannedTo){identity={};scannedTo=0;carry='';decoder=new StringDecoder('utf8');}
+      while(scannedTo<size){
+        const bytes=Buffer.alloc(Math.min(4*1024*1024,size-scannedTo));
+        const {bytesRead}=await log.read(bytes,0,bytes.length,scannedTo);
+        if(!bytesRead)break;
+        scannedTo+=bytesRead;
+        const text=carry+decoder.write(bytes.subarray(0,bytesRead)),end=text.lastIndexOf('\n');
+        // Keep a partial last line for the next chunk (bounded, lines are short).
+        carry=end<0?text.slice(-65536):text.slice(end+1).slice(-65536);
+        if(end>=0)identity=clientLogIdentity(text.slice(0,end),identity);
+      }
+    }finally{await log.close();}
+    return carry?clientLogIdentity(carry,identity):identity;
+  }
   async function pollPhase(){
     if(closed||phaseBusy||!frame)return;
     phaseBusy=true;
@@ -109,7 +140,7 @@ export function createClientBoardReader(directory:string, changed:()=>void) {
     try {
       const stat=await fs.stat(file);
       if(stat.mtimeMs===lastWrite || stat.size>1024*1024 || Date.now()-stat.mtimeMs>90000)return;
-      const [json,log]=await Promise.all([fs.readFile(file,'utf8'),fs.readFile(path.join(directory,'TFT.log'),'utf8')]);
+      const [json,log]=await Promise.all([fs.readFile(file,'utf8'),scanIdentity()]);
       const next=readClientBoard(JSON.parse(json),log,stat.mtimeMs,frames+1);
       if(closed)return;
       if(frame?.matchId!==next?.matchId){fight=undefined;logSize=-1;}

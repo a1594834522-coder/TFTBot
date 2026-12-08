@@ -5,14 +5,15 @@ import { estimateRoll } from './roll-odds';
 import { dataset } from './tft-data';
 import {freshReader,shopAvailability} from './shop-availability';
 import { aggregateChampions } from './roster';
+const SHOP_IDS=new Set(shopCatalog.map(h=>h.character_id));
 export function overlayModel(status:ReaderStatus|null,now=Date.now()) {
   const snapshot=status?.tracker?.snapshot;
   const alive=snapshot?.players.filter(p=>p.health>0)??[];
   const fresh=freshReader(status,now);
   const holdings=status?.cards.poolHoldings;
   const poolReady=!!holdings && fresh && now>=holdings.at && now-holdings.at<=12000 &&
-    holdings.units.every(c=>shopCatalog.some(h=>h.character_id===normalizeShopHero(c.name)));
-  const complete=poolReady || !!alive.length && fresh && alive.every(p=>p.placements!==undefined && p.coverage!=='partial' && p.champions.every(c=>shopCatalog.some(h=>h.character_id===normalizeShopHero(c.name))));
+    holdings.units.every(c=>SHOP_IDS.has(normalizeShopHero(c.name)));
+  const complete=poolReady || !!alive.length && fresh && alive.every(p=>p.placements!==undefined && p.coverage!=='partial' && p.champions.every(c=>SHOP_IDS.has(normalizeShopHero(c.name))));
   const owned=poolReady
     ? Object.fromEntries(aggregateChampions(holdings!.units.map(c=>({name:c.name,level:c.level}))).map(c=>[c.name,c.copies]))
     : snapshot?.ownedByName??{};

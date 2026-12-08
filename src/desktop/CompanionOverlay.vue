@@ -11,7 +11,9 @@ const model=computed(()=>overlayModel(props.status));
 const units=computed(()=>props.comp?.units??[]);
 const hover=ref<string|null>(null),pinned=ref<string|null>(null),anchor=ref(14);
 const active=computed(()=>pinned.value??hover.value);
-const card=computed(()=>active.value?model.value.card(active.value):null);
+// One model.card() per unit per update (it runs the pool and roll-odds maths), not seven per render.
+const cards=computed(()=>new Map(units.value.map(id=>[id,model.value.card(id)])));
+const card=computed(()=>active.value?cards.value.get(active.value)??model.value.card(active.value):null);
 const info=computed(()=>!model.value.fresh?'等待实时对局':!model.value.complete?'等待全场持牌数据':!model.value.level?'等待等级数据':`S${CURRENT_SET} 商店参数 · 5英雄格`);
 const gold=(value:number|null)=>value===null?'—':value>=1e8?'>1亿':value>=10000?`${Number((value/10000).toFixed(1))}万`:value>=1000?`${Number((value/1000).toFixed(1))}千`:`${Number(value.toFixed(1))}`;
 function reveal(id:string,event:Event){hover.value=id;const el=event.currentTarget as HTMLElement;anchor.value=Math.min(352,Math.max(12,el.offsetLeft-45));}
@@ -30,8 +32,8 @@ watch([()=>props.comp?.key,()=>props.state.collapsed],()=>{pinned.value=null;hov
     </header>
     <main v-if="!state.collapsed && comp" class="hud-content">
       <div v-if="units.length" class="hud-units core" data-overlay-row="core">
-        <button v-for="id in units" :key="id" class="hud-unit" :class="['cost-'+model.card(id).cost,{inspected:active===id}]" :data-overlay-unit="id" :aria-label="model.card(id).name+'，剩余'+(model.card(id).remaining??'未知')+'张'" :aria-expanded="active===id" @mouseenter="reveal(id,$event)" @mouseleave="hover=null" @focus="reveal(id,$event)" @blur="hover=null" @click="reveal(id,$event);pinned=pinned===id?null:id">
-          <span class="hud-portrait"><img v-if="model.card(id).image" :src="model.card(id).image" :alt="model.card(id).name" draggable="false"/><span v-else>{{ model.card(id).name.slice(0,1) }}</span></span><b>{{ model.card(id).remaining??'—' }}</b>
+        <button v-for="id in units" :key="id" class="hud-unit" :class="['cost-'+cards.get(id)!.cost,{inspected:active===id}]" :data-overlay-unit="id" :aria-label="cards.get(id)!.name+'，剩余'+(cards.get(id)!.remaining??'未知')+'张'" :aria-expanded="active===id" @mouseenter="reveal(id,$event)" @mouseleave="hover=null" @focus="reveal(id,$event)" @blur="hover=null" @click="reveal(id,$event);pinned=pinned===id?null:id">
+          <span class="hud-portrait"><img v-if="cards.get(id)!.image" :src="cards.get(id)!.image" :alt="cards.get(id)!.name" draggable="false"/><span v-else>{{ cards.get(id)!.name.slice(0,1) }}</span></span><b>{{ cards.get(id)!.remaining??'—' }}</b>
         </button>
       </div>
     </main>

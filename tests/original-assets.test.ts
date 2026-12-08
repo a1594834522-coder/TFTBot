@@ -92,3 +92,16 @@ it('优先使用 AppData 中比内置包更新的扩展包',async()=>{
   expect((await fs.readdir(target)).sort()).toEqual(['gep_tft.dll','libowgameevents.dll','tft.node','tft_pbe.node']);
   expect(await fs.readFile(path.join(target,'tft.node'),'utf8')).toBe('new-addon');
 });
+
+it('插件包未变化时直接复用已解压目录，不再读取和解压插件包；包更新后重新解压',async()=>{
+  const files={'plugins/64/gep_tft.dll':Buffer.from('gep'),'plugins/64/libowgameevents.dll':Buffer.from('lib'),'plugins/64/tft.node':Buffer.from('addon')};
+  const {resources,cache}=await fixture(files);
+  const first=await prepareOriginalAssets(cache,resources);
+  const archive=path.join(resources,'apps','amumu.bin'),read=fs.readFile;
+  const spy=vi.spyOn(fs,'readFile').mockImplementation(((file:any,...rest:any[])=>file===archive?Promise.reject(new Error('archive should not be read')):(read as any)(file,...rest)) as any);
+  try{expect(await prepareOriginalAssets(cache,resources)).toBe(first);}finally{spy.mockRestore();}
+  await fs.writeFile(archive,zip({...files,'plugins/64/tft.node':Buffer.from('addon-v2')}));
+  const second=await prepareOriginalAssets(cache,resources);
+  expect(second).not.toBe(first);
+  expect(await fs.readFile(path.join(path.dirname(second),'tft.node'),'utf8')).toBe('addon-v2');
+});

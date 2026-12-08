@@ -1,5 +1,5 @@
 import {expect,it} from 'vitest';
-import {readClientBoard,clientFightPhase,combineClientBoard} from '../src/desktop/client-board';
+import {readClientBoard,clientFightPhase,combineClientBoard,clientLogIdentity} from '../src/desktop/client-board';
 import {battleRequest} from '../src/game/battle-forecast';
 import {liveTracker} from '../src/game/live-tracker';
 import realBoard from './fixtures/client-board-s19.json';
@@ -74,4 +74,11 @@ it('中途重连缺 tft_roster 时，用客户端身份按索引合并原生棋�
   expect(merged.tracker?.snapshot?.players.every(p=>p.coverage==='full')).toBe(true);
   expect(merged.tracker?.snapshot?.ownedByName).toEqual({DA_Varus19:24,DA_Zoe19:8});
   expect(liveTracker(merged,[],at)).toMatchObject({benches:8,alive:8});
+});
+it('增量扫描日志：新片段没有身份行时沿用之前读到的本方 ID 和对局 ID',()=>{
+  const [first,second]=log.split('\n');
+  const identity=clientLogIdentity('noise\n'+second,clientLogIdentity(first));
+  expect(identity).toEqual({local:'P4#CN',game:'123'});
+  expect(readClientBoard(fixture(),identity,1000,1)).not.toBeNull();
+  expect(clientLogIdentity('unrelated line',identity)).toEqual(identity);
 });

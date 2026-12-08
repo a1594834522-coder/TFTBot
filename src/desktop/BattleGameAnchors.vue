@@ -1,13 +1,24 @@
 <script setup lang="ts">
-import {computed,onMounted,onUnmounted,ref} from 'vue';
+import {computed,onMounted,onUnmounted,ref,watch} from 'vue';
 import type {ReaderStatus} from '../recognition/status';
 import type {BattleForecast} from '../game/battle-forecast';
-import {freshReader} from '../game/shop-availability';
+import {freshReader,readerFreshMs} from '../game/reader-freshness';
 const props=withDefaults(defineProps<{status:ReaderStatus|null;forecast:BattleForecast|null;showHeadline?:boolean}>(),{showHeadline:true});
 const now=ref(Date.now());
-let timer:ReturnType<typeof setInterval>|undefined;
-onMounted(()=>{timer=setInterval(()=>{now.value=Date.now();},350);});
-onUnmounted(()=>clearInterval(timer));
+// Re-render only when a status arrives or when the next freshness deadline passes,
+// instead of a fixed 350 ms tick for the window's whole life.
+let timer:ReturnType<typeof setTimeout>|undefined;
+function schedule(){
+  clearTimeout(timer);timer=undefined;
+  const status=props.status,t=Date.now();now.value=t;
+  if(!status)return;
+  const deadlines=[status.opponentVision?status.opponentVision.at+6000:NaN,status.lastFrameAt!=null?status.lastFrameAt+readerFreshMs(status):NaN]
+    .filter(deadline=>Number.isFinite(deadline)&&deadline>t);
+  if(deadlines.length)timer=setTimeout(schedule,Math.min(...deadlines)-t+1);
+}
+watch(()=>props.status,schedule);
+onMounted(schedule);
+onUnmounted(()=>clearTimeout(timer));
 const rows=computed(()=>{
   const status=props.status,vision=status?.opponentVision;
   if(!vision||vision.round!==status.cards.round||now.value-vision.at>6000)return [];

@@ -1,7 +1,8 @@
 import type {ReaderStatus} from '../recognition/status';
 import {normalizeShopHero,shopCatalog} from './shop-mechanics';
 const costs=new Map(shopCatalog.map(h=>[h.character_id,h.cost]));
-export const freshReader=(status:ReaderStatus|null,now=Date.now())=>status?.phase==='receiving'&&status.lastFrameAt!==null&&Number.isFinite(status.lastFrameAt)&&now-status.lastFrameAt>=0&&now-status.lastFrameAt<=(status.transport==='client-stats'?90000:15000);
+import {freshReader} from './reader-freshness';
+export {freshReader};
 /** Seeing a copy does not require knowing the whole lobby or the level. The
  * price is explicitly the normal unit price; native shop discounts are not read. */
 export function shopAvailability(status:ReaderStatus|null,id:string,now=Date.now()){

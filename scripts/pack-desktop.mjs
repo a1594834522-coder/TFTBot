@@ -13,7 +13,8 @@ await fs.mkdir(output,{recursive:true});
 await fs.cp(runtime,output,{recursive:true});
 await fs.rename(path.join(output,'electron.exe'),path.join(output,'TFTBot.exe'));
 const appRoot=path.join(output,'resources','app');await fs.mkdir(appRoot,{recursive:true});
-await fs.cp('dist/desktop',appRoot,{recursive:true});
+// Source maps stay in dist for local debugging; they are not shipped.
+await fs.cp('dist/desktop',appRoot,{recursive:true,filter:source=>!source.endsWith('.map')});
 await fs.writeFile(path.join(appRoot,'package.json'),JSON.stringify({name:'tftbot-desktop',productName:'TFTBot',version:pkg.version,main:'main.cjs'},null,2));
 const files={};
 async function inventory(dir){for(const entry of await fs.readdir(dir,{withFileTypes:true})){const file=path.join(dir,entry.name);if(entry.isDirectory())await inventory(file);else files[path.relative(appRoot,file).replaceAll('\\','/')]=crypto.createHash('sha256').update(await fs.readFile(file)).digest('hex');}}

@@ -44,6 +44,8 @@ process.parentPort?.on('message',event=>{
   if(data?.type==='evaluate'&&Number.isSafeInteger(data.id)){latest={id:data.id,request:data.request??null};pending=latest;run();}
 });
 loadBattleModel(path.join(__dirname,'metatft-model')).then(value=>{
+  // Warm the CPU kernels before the first real board so the first forecast is not the slow one.
+  if(!latest){try{value.predictBatch([{player:{units:[],augments:[]},opponent:{units:[],augments:[]}}]);}catch{/* warm-up is best effort */}}
   runtime=value;process.parentPort?.postMessage({type:'ready',version:runtime.version});if(latest)pending=latest;run();
 }).catch(error=>{
   loadError=(error as Error).message;process.parentPort?.postMessage({type:'load-error',message:loadError});if(latest)pending=latest;run();

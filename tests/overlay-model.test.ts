@@ -28,7 +28,7 @@ it('局内记牌可直接查全赛季英雄，提示差一张升星并合计其�
     own:0,holders:[],remaining:undefined,
   });
 });
-it('记牌按他人持牌占牌池比例标色：无人拿绿、1/3 橙、2/3 红（向下取整），数据不全不标',()=>{
+it('记牌按他人持牌占牌池比例标色：不足 1/3 绿、1/3 橙、2/3 红（向下取整），数据不全不标',()=>{
   expect([0,1,7,8,15,16,25].map(n=>contestLevel(n,25))).toEqual(['free','light','light','contested','contested','heavy','heavy']);
   expect([0,2,3,5,6,10].map(n=>contestLevel(n,10))).toEqual(['free','light','contested','contested','heavy','heavy']);
   expect([9,10,19,20].map(n=>contestLevel(n,30))).toEqual(['light','contested','contested','heavy']);

@@ -14,8 +14,8 @@ const names = new Map(shopCatalog.map(hero => {
 
 /** How much of a unit's pool other players hold: none (free), a third (contested) or
  * two thirds (heavy), both rounded down to whole copies (4-cost pool 10 → 3 / 6).
- * Below a third stays neutral; null when the lobby holdings are incomplete, so
- * missing data never shows as "free". */
+ * The tracker shows free and light alike (pale green); null when the lobby
+ * holdings are incomplete, so missing data never shows as uncontested. */
 export type ContestLevel = 'free' | 'light' | 'contested' | 'heavy';
 export function contestLevel(othersCopies: number, pool: number): ContestLevel {
   if (othersCopies <= 0) return 'free';

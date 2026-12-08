@@ -56,6 +56,8 @@ function scheduleSync() {
   syncTimer = setTimeout(() => { syncTimer = undefined; syncRows(); }, 300);
 }
 watch(filtered, scheduleSync, { flush: 'post' });
+// User actions (cost filter, pin, reorder) apply at once; only pushed game updates are throttled.
+watch([cost, pinned, order], () => { if (syncTimer) { clearTimeout(syncTimer); syncTimer = undefined; } syncRows(); }, { flush: 'post' });
 function dragStart(id: string, event: DragEvent) {
   dragId.value = id;
   if (event.dataTransfer) { event.dataTransfer.effectAllowed = 'move'; event.dataTransfer.setData('text/plain', id); }
@@ -133,7 +135,7 @@ onUnmounted(() => { off.forEach(dispose => dispose()); clearInterval(timer); if 
         </button>
       </nav>
       <div class="grid">
-        <button v-for="card in stable" :key="card.id" v-memo="[card.value, card.tracked, card.name]" :data-tracker-unit="card.id" class="entry" type="button"
+        <button v-for="card in stable" :key="card.id" v-memo="[card.value, card.tracked, card.name, selectedId === card.id, dragId === card.id]" :data-tracker-unit="card.id" class="entry" type="button"
                 draggable="true" :class="{ dragging: dragId === card.id }"
                 @dragstart="dragStart(card.id, $event)" @dragover.prevent @drop.prevent="dropOn(card.id)"
                 :aria-pressed="selectedId === card.id" :title="card.name" @click="selectedId = card.id">

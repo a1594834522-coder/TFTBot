@@ -60,7 +60,7 @@ onMounted(async () => {
     const cached = await window.tftDesktop.augments(true);
     if (cached?.set === CURRENT_SET) augments.value = cached;
     await nextTick();
-    window.tftDesktop.reportReady({ set: set.value, comps: comps.value.length, champions: characters.value.length, augments: augments.value.augments.length, source: 'MetaTFT + 官网 + Blitz' });
+    window.tftDesktop.reportReady({ set: set.value, comps: comps.value.length, champions: characters.value.length, augments: augments.value.augments.length, source: 'MetaTFT' });
   } catch (e) { error.value = String((e as Error).message); }
 });
 onUnmounted(() => { offComp?.(); offReader?.(); offSettings?.(); session.value?.dispose(); });

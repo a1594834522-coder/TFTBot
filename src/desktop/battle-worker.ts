@@ -19,8 +19,18 @@ function evaluate({request:raw}:Work){
     const local=encodeBattleBoard(request.local,model.lookup,'player');
     if(local.unknown.length)throw new Error('本方模型特征未覆盖：'+local.unknown.join('、'));
     request.localGaps=[...new Set([...request.localGaps,...modelBoardGaps(request.local,model.lookup)])];
-    const valid=request.targets.filter(t=>t.board),result=model.predictCachedBatch(valid.map(t=>({player:request.local,opponent:t.board!})));
-    return aggregateBattleForecast(request,Object.fromEntries(valid.map((t,i)=>[t.id,result[i].winRate])),model.version);
+    const valid=request.targets.filter(t=>t.board),rates:Record<string,number>={};
+    try{
+      const result=model.predictCachedBatch(valid.map(t=>({player:request.local,opponent:t.board!})));
+      valid.forEach((t,i)=>{rates[t.id]=result[i].winRate;});
+    }catch{
+      // One unusable opponent board must not blank every other opponent: retry one by one.
+      for(const t of valid){
+        try{rates[t.id]=model.predictCachedBatch([{player:request.local,opponent:t.board!}])[0].winRate;}
+        catch{request.targets=request.targets.map(x=>x.id===t.id?{...x,board:null,gaps:[...x.gaps,'模型预测异常']}:x);}
+      }
+    }
+    return aggregateBattleForecast(request,rates,model.version);
   }catch(error){return {...emptyBattleForecast((error as Error).message),phase:'error' as const};}
 }
 function run(){

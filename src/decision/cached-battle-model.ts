@@ -5,7 +5,7 @@ interface Representation {embedding:number[];strength:number}
 interface PairPrediction {winRate:number;rawStrength:[number,number]}
 export interface BattleCacheOptions {unitCacheLimit?:number;boardCacheLimit?:number;pairCacheLimit?:number}
 export function battleCacheLimits(options:BattleCacheOptions={}){
-  const unitLimit=options.unitCacheLimit??8192,boardLimit=options.boardCacheLimit??4096,pairLimit=options.pairCacheLimit??32768;
+  const unitLimit=options.unitCacheLimit??8192,boardLimit=options.boardCacheLimit??4096,pairLimit=options.pairCacheLimit??4096;
   if(!Number.isSafeInteger(unitLimit)||unitLimit<1||!Number.isSafeInteger(boardLimit)||boardLimit<1||!Number.isSafeInteger(pairLimit)||pairLimit<0)throw Error('Invalid battle cache limits');
   return {unitLimit,boardLimit,pairLimit};
 }

@@ -7,7 +7,7 @@ vi.mock('electron',async()=>{
 });
 // Scheduling is tested independently of board extraction: any round yields a request.
 vi.mock('../src/game/battle-forecast',async original=>({...await original<typeof import('../src/game/battle-forecast')>(),
-  battleRequest:(status:ReaderStatus)=>status.cards.round?{round:status.cards.round,local:{units:[],augments:[]},localGaps:[],targets:[],weightSource:'uniform'}:null}));
+  battleRequest:(status:ReaderStatus)=>status.cards.round?{round:status.cards.round,local:{units:[],augments:[]},localGaps:status.cards.shopReady?['shop']:[],targets:[],weightSource:'uniform'}:null}));
 import {createBattleService} from '../src/desktop/battle-service';
 import {emptyBattleForecast} from '../src/game/battle-forecast';
 const status=(round:string|null,extra:Partial<ReaderStatus['cards']>={}):ReaderStatus=>({phase:'receiving',message:'',transport:'original-native',testMode:false,frames:1,lastFrameAt:0,cards:{shop:[],augments:[],pickedAugment:null,shopReady:false,augmentsReady:false,round,...extra}});
@@ -51,6 +51,26 @@ describe('latest-state forecast service',()=>{
     vi.advanceTimersByTime(499);expect(state.children).toHaveLength(1);vi.advanceTimersByTime(1);expect(state.children).toHaveLength(2);
     const next=work(state.children[1]);state.children[1].emit('message',{type:'result',id:next.id,forecast:{...emptyBattleForecast('ok'),phase:'ready'}});
     expect(service.snapshot()).toMatchObject({phase:'ready',message:'ok'});service.dispose();
+  });
+  it('keeps the previous result of the same round visible while recomputing',()=>{
+    const pushes:any[]=[],service=createBattleService(v=>pushes.push(v));service.update(status('3-1'));vi.advanceTimersByTime(120);const child=state.children[0];
+    child.emit('message',{type:'result',id:work(child).id,forecast:{...emptyBattleForecast('first'),phase:'ready',round:'3-1'}});
+    service.update(status('3-1',{shopReady:true}));vi.advanceTimersByTime(120);
+    expect(child.postMessage).toHaveBeenCalledTimes(2);expect(service.snapshot()).toMatchObject({phase:'ready',message:'first'});
+    expect(pushes.some(p=>p.phase==='loading'&&pushes.indexOf(p)>pushes.findIndex(x=>x.message==='first'))).toBe(false);
+    service.update(status('3-2'));expect(service.snapshot().phase).toBe('loading');service.dispose();
+  });
+  it('kills a hung worker and escalates the restart backoff until a real forecast arrives',()=>{
+    const service=createBattleService(()=>{});service.update(status('3-1'));vi.advanceTimersByTime(120);
+    const first=state.children[0];vi.advanceTimersByTime(29999);expect(first.kill).not.toHaveBeenCalled();
+    vi.advanceTimersByTime(1);expect(first.kill).toHaveBeenCalledTimes(1);first.emit('exit',null);
+    vi.advanceTimersByTime(500);const second=state.children[1];
+    second.emit('message',{type:'load-error',message:'EBUSY'});expect(second.kill).toHaveBeenCalled();
+    second.emit('message',{type:'result',id:work(second).id,forecast:{...emptyBattleForecast('late error'),phase:'error'}});
+    expect(service.snapshot().message).toContain('EBUSY');
+    second.emit('exit',1);vi.advanceTimersByTime(1999);expect(state.children).toHaveLength(2);vi.advanceTimersByTime(1);expect(state.children).toHaveLength(3);
+    const third=state.children[2];third.emit('message',{type:'result',id:work(third).id,forecast:{...emptyBattleForecast('ok'),phase:'ready'}});
+    expect(service.snapshot().message).toBe('ok');third.emit('exit',1);vi.advanceTimersByTime(500);expect(state.children).toHaveLength(4);service.dispose();
   });
   it('rejects stale results and does not restart after disposal',()=>{
     const service=createBattleService(()=>{});service.update(status('3-1'));vi.advanceTimersByTime(120);const child=state.children[0],first=work(child);

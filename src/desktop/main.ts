@@ -34,7 +34,15 @@ app.setName('TFTBot');
 // be started accidentally through the normal shortcut.
 if(!smoke)app.setPath('userData',path.join(app.getPath('appData'),'TFTBot'));
 if(smoke){const profile=path.resolve(smokeDir??app.getPath('temp'),`test-profile-${process.pid}`);mkdirSync(profile,{recursive:true});app.setPath('userData',profile);}
-protocol.registerSchemesAsPrivileged([{ scheme: 'tftbot', privileges: { standard: true, secure: true, supportFetchAPI: true } }]);
+// codeCache lets V8 reuse compiled renderer chunks across launches (http(s) only by default).
+protocol.registerSchemesAsPrivileged([{ scheme: 'tftbot', privileges: { standard: true, secure: true, supportFetchAPI: true, codeCache: true } }]);
+// The HUD sits over a fullscreen game: an uncaught main-process error must be logged,
+// not shown as Electron's modal error dialog on top of the game.
+let reportFatal: (kind: string, error: unknown) => void = () => {};
+if (!smoke) {
+  process.on('uncaughtException', error => { console.error('[main] uncaught exception', error); reportFatal('uncaught-exception', error); });
+  process.on('unhandledRejection', reason => { console.error('[main] unhandled rejection', reason); reportFatal('unhandled-rejection', reason); });
+}
 let window: BrowserWindow | null = null;
 let overlayWindow: BrowserWindow | null = null;
 let augmentWindow: BrowserWindow | null = null;
@@ -116,6 +124,7 @@ async function start() {
   let leaderboard:ReturnType<typeof createLeaderboardService>|null=null;
   const monitorDirectory=path.resolve(process.env.TFTBOT_MONITOR_DIR||path.join(app.getPath('userData'),'live-monitor'));
   const monitor = !smoke ? createLiveMonitor(monitorDirectory,{detailed:developmentMonitor}) : null;
+  reportFatal = (kind, error) => { try { monitor?.note('main-error', { kind, message: String((error as Error)?.stack ?? error).slice(0, 4000) }); } catch { /* logging must not throw */ } };
   monitor?.note('app-runtime',{development:developmentMonitor,version:applicationVersion,pid:process.pid,executable:app.getPath('exe'),appPath:app.getAppPath(),userData:app.getPath('userData'),
     ...(developmentMonitor?{mainSha256:createHash('sha256').update(await fs.readFile(__filename)).digest('hex')}:{}),versions:{electron:process.versions.electron,node:process.versions.node,chrome:process.versions.chrome}});
   const battles=createBattleService(value=>{for(const target of [window,overlayWindow,augmentWindow])if(target&&!target.isDestroyed())target.webContents.send('desktop:battle:update',value);liveHud?.send('desktop:battle:update',value);syncAugmentLayer(reader.snapshot());monitor?.note('battle-forecast',value);},developmentMonitor?event=>monitor?.note('decision-diagnostic',event):undefined);
@@ -184,7 +193,12 @@ async function start() {
       }catch(error){monitor.note('renderer-health-error',String(error));}
     }
   }, 5000) : null;
-  app.once('before-quit', event => { event.preventDefault();leaderboard?.dispose();liveHud?.dispose();clearInterval(battleFreshnessTimer);battles.dispose(); if(monitorTimer) clearInterval(monitorTimer); reader.dispose().then(()=>monitor?.flush()).finally(() => app.quit()); });
+  app.once('before-quit', event => { event.preventDefault();leaderboard?.dispose();liveHud?.dispose();clearInterval(battleFreshnessTimer);battles.dispose(); if(monitorTimer) clearInterval(monitorTimer); reader.dispose().then(()=>monitor?.flush()).finally(() => {
+    // Cleanup is done. A second app.quit() was seen to stall after will-quit (no
+    // 'quit' event), leaving the tray process and single-instance lock alive.
+    globalShortcut.unregisterAll();
+    app.exit(0);
+  }); });
   ipcMain.handle('desktop:battle:snapshot',event=>{trusted(event);return battles.snapshot();});
   ipcMain.handle('desktop:reader:start', async event => { trusted(event); return reader.start(); });
   ipcMain.handle('desktop:reader:stop', event => { trusted(event); reader.stop(); });
@@ -206,7 +220,7 @@ async function start() {
       throw new Error('无效记牌器操作');
     });
     liveHud = createLiveHud(() => { reader.stop(); void reader.start(); }, smoke, headlessSmoke,
-      expanded => monitor?.note('live-tracker-expanded', { expanded }));
+      expanded => monitor?.note('live-tracker-expanded', { expanded }), (event, data) => monitor?.note(event, data));
     await liveHud.ready;
     monitor?.note('live-hud-ready',{tracker:'live-tracker',battle:'live-battle',trackerShortcut,desktopWindow:false});
     if (!liveHudSmoke) leaderboard = createLeaderboardService(reader.snapshot, () => publishReader(reader.snapshot()),
@@ -255,7 +269,8 @@ async function start() {
     if (liveHud) {
       const local = status.tracker?.snapshot?.players.find(p => p.isLocal);
       const gameActive = liveHudSmoke ? status.phase === 'receiving' && !!local && local.health > 0
-        : leaderboard?.foreground() && (!local || local.health > 0);
+        // If the PowerShell helper cannot run at all, fall back to the native window bounds.
+        : (leaderboard?.available() === false ? !!status.gameBounds : leaderboard?.foreground()) && (!local || local.health > 0);
       const bounds = !gameActive ? null : liveHudSmoke ? screen.getPrimaryDisplay().bounds
         : status.gameBounds ? screen.screenToDipRect(null, status.gameBounds) : null;
       const rows=gameStatus(status).opponentVision?.rows.length??0;

@@ -52,8 +52,9 @@ type StableRow = Row & { value: number | string };
 /** Display cache: keep the previous row object and value unless the number,
  * pin state or name actually changed. `v-memo` then skips unchanged cards. */
 const stable = ref<StableRow[]>([]);
+/** Copies held by other living players; the local player's own copies are excluded. */
 function displayValue(card: Row) {
-  return book.value.boardOnly ? card.holders.reduce((sum, holder) => sum + holder.copies, 0) : card.remaining ?? '—';
+  return book.value.boardOnly || book.value.complete ? card.others : '—';
 }
 function syncRows() {
   const previous = new Map(stable.value.map(row => [row.id, row]));
@@ -91,10 +92,10 @@ function dropOn(id: string) {
 }
 const selected = computed(() => book.value.rows.find(card => card.id === selectedId.value));
 const trackerStatus = computed(() => book.value.error || (book.value.boardOnly
-  ? '已见持牌 · 备战席 '+book.value.benches+'/'+book.value.alive+' · '+Math.max(0,Math.floor((clock.value-status.value!.lastFrameAt!)/1000))+' 秒前'
-  : book.value.complete ? '剩余张数' : '正在同步全场棋盘'));
+  ? '他人已见 · 备战席 '+book.value.benches+'/'+book.value.alive+' · '+Math.max(0,Math.floor((clock.value-status.value!.lastFrameAt!)/1000))+' 秒前'
+  : book.value.complete ? '他人已拿' : '正在同步全场棋盘'));
 function count(card:typeof book.value.rows[number]){
-  return book.value.boardOnly ? card.holders.reduce((sum,h)=>sum+h.copies,0) : card.remaining ?? '—';
+  return displayValue(card);
 }
 const roster = computed(() => status.value?.tracker?.snapshot?.players.map(player => player.name).sort().join('|') ?? '');
 let lastRoster = '';

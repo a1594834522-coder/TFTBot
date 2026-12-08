@@ -24,7 +24,8 @@ export function createLiveMonitor(directory: string,limits:TraceLimits&{detailed
     const current=pending;pending=null;if(!current)return;
     const {status,at}=current,fingerprint=decisionFingerprint(status,at);
     if(fingerprint===lastDecision)return;
-    const state={phase:status.phase,message:status.message,transport:status.transport,testMode:false,cards:status.cards,tracker:status.tracker};
+    const state={phase:status.phase,message:status.message,transport:status.transport,testMode:false,cards:status.cards,tracker:status.tracker,
+      matchId:status.matchId,fight:status.fight,clientBattle:status.clientBattle};
     lastDecision=fingerprint;lastDecisionWrite=Date.now();
     void write({type:'decision-state',schema:1,status:{...state,frames:status.frames,lastFrameAt:status.lastFrameAt}},at).then(written=>{if(!written&&lastDecision===fingerprint)lastDecision='';}).catch(()=>{if(lastDecision===fingerprint)lastDecision='';});
   }

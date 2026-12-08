@@ -7,10 +7,18 @@ const require=createRequire(import.meta.url),out=path.resolve('dist/combat-worke
 await build({stdin:{resolveDir:process.cwd(),contents:`
 import {createOriginalRecognition} from './src/recognition/original-events';
 import {battleRequest} from './src/game/battle-forecast';
+import {readClientBoard,combineClientBoard} from './src/desktop/client-board';
 import fixture from './tests/fixtures/native-scoreboard-s19.json';
 export function work(){const r=createOriginalRecognition();const send=(key,value)=>r.accept(JSON.stringify({type:'info',category:'game_info',key,value:JSON.stringify(value)}));
 send('tft_roster',fixture.roster);send('tft_board',fixture.board);send('tft_bench',fixture.bench);send('tft_round','4-1');r.acceptScoreboard(fixture.frame);
-const s={phase:'receiving',lastFrameAt:Date.now(),cards:r.view(),tracker:r.tracker()},request=battleRequest(s);request.weightSource='vision';request.targets.forEach((t,i)=>t.weight=i===0?1:0);
+const now=Date.now(),tracker=r.tracker();
+const players=tracker.snapshot.players.map(p=>({riotIdGameName:p.summoner,riotIdTagLine:p.tagLine,health:p.health,
+  boardPieces:p.placements.filter(u=>u.area==='board').map(u=>({championName:u.name,starLevel:Number(u.level),itemNames:[]}))}));
+const local=tracker.snapshot.players.find(p=>p.isLocal);
+const log="RGIOPIdentity: Received an updated game name/tag line: "+local.name+"\\nRGIOPRms: Received RMS message for resource 'teambuilder/v1/tbdGameDtoV1/tft' payload '"+JSON.stringify({gameId:123})+"'";
+const client=readClientBoard({gameId:123,statsBlock:{setCoreName:'TFTSet19',players}},log,now,1);
+const s={phase:'receiving',transport:'original-native',lastFrameAt:now,cards:r.view(),tracker};
+const request=battleRequest(combineClientBoard(client,s),now);request.weightSource='vision';request.targets.forEach((t,i)=>t.weight=i===0?1:0);
 return {type:'evaluate',id:1,request};}
 `},outfile:path.join(out,'fixture.cjs'),platform:'node',format:'cjs',bundle:true});
 await fs.writeFile(path.join(out,'run.cjs'),`

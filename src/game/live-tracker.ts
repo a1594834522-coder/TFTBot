@@ -27,6 +27,7 @@ export function contestLevel(othersCopies: number, pool: number): ContestLevel {
 export function liveTracker(status: ReaderStatus | null, pinned: string[], now = Date.now()) {
   const model = overlayModel(status, now);
   const players = model.fresh ? status?.tracker?.snapshot?.players.filter(p => p.health > 0) ?? [] : [];
+  const hasHoldings = model.complete || players.some(player => player.placements !== undefined);
   const rosters = players.map(player => {
     const owned = new Map<string, number>();
     for (const champion of player.champions) {
@@ -48,6 +49,7 @@ export function liveTracker(status: ReaderStatus | null, pinned: string[], now =
       id, name: names.get(id) ?? id, cost: row.cost ?? 0,
       pool: row.pool, others, contest: model.complete && row.pool > 0 ? contestLevel(others, row.pool) : null,
       remaining: model.complete ? row.remaining : undefined,
+      taken: hasHoldings ? row.owned : undefined,
       availability: shopAvailability(status, id, now), own, holders, tracked,
     };
   });
@@ -58,5 +60,5 @@ export function liveTracker(status: ReaderStatus | null, pinned: string[], now =
     : !model.complete && status?.scoreboard?.phase === 'error' ? status.scoreboard.message : null;
   const boardOnly = status?.transport === 'client-stats' && model.fresh;
   const benches = players.filter(p=>p.coverage==='full').length;
-  return { complete: model.complete, rows, focus, error, boardOnly, benches, alive:players.length };
+  return { complete: model.complete, hasHoldings, rows, focus, error, boardOnly, benches, alive:players.length };
 }

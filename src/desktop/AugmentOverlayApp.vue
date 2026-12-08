@@ -16,4 +16,4 @@ onMounted(async()=>{window.addEventListener('resize',resize);off.push(window.tft
 onMounted(async()=>{off.push(window.tftDesktop.onBattle(value=>battle.value=value));battle.value=await window.tftDesktop.battleSnapshot();});
 onUnmounted(()=>{off.forEach(f=>f());window.removeEventListener('resize',resize);});
 </script>
-<template><GameAnchors :status="status" :width="size.width" :height="size.height" :highlighted-slots="slots"/><BattleGameAnchors :status="status" :forecast="battle"/></template>
+<template><GameAnchors :status="status" :shop="{...size,highlightedSlots:slots}"/><BattleGameAnchors :status="status" :forecast="battle"/></template>

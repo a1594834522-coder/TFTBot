@@ -1,4 +1,6 @@
-# 快速上手
+# 旧版宿主扩展快速上手
+
+当前 Windows 桌面版的启动方式见[仓库首页](../../README.md)。
 
 ## 1. 跑起来
 
@@ -66,8 +68,8 @@ copy(__TFTBOT_SHADOW__.dump()); // JSONL 到剪贴板
 存成 `fixtures/round-real.jsonl` 后重放比对：
 
 ```bash
-node scripts/shadow.mjs fixtures/round-real.jsonl --set 18
-node scripts/shadow.mjs fixtures/round-real.jsonl --golden fixtures/round.golden.json
+node docs/research/tools/shadow.mjs fixtures/round-real.jsonl
+node docs/research/tools/shadow.mjs fixtures/round-real.jsonl --golden fixtures/round.golden.json
 ```
 
 ## 6. 出问题怎么报

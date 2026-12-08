@@ -2,7 +2,7 @@
  * Shadow 录制器 —— 真机对照实验的采集端。
  *
  * 用途：实机上同时跑本实现与 TS 版时，把 TS 版收到的原始事件按 JSONL 记下来，
- * 导出后直接喂 `scripts/shadow.mjs`（它会把事件重放成摘要，与本实现导出对比）。
+ * 导出后直接喂 `docs/research/tools/shadow.mjs`（它会把事件重放成摘要，与本实现导出对比）。
  *
  * 设计：
  *   - 纯函数式依赖注入（`now` / `sink`），浏览器里 sink 写 localStorage，单测里写内存；

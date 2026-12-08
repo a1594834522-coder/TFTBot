@@ -5,7 +5,7 @@ import os from 'node:os';
 import {execFile} from 'node:child_process';
 import {promisify} from 'node:util';
 import {createRollingTrace} from '../src/desktop/rolling-trace';
-import {traceFiles,traceLines,decisionRecord} from '../scripts/lib/trace-files.mjs';
+import {traceFiles,traceLines,decisionRecord} from '../docs/research/tools/lib/trace-files.mjs';
 const run=promisify(execFile);
 async function withDirectory(test:(dir:string)=>Promise<void>){
   const dir=await fs.mkdtemp(path.join(os.tmpdir(),'tft-ring-'));
@@ -55,7 +55,7 @@ describe('bounded trace retention and replay',()=>{
     const writer=createRollingTrace(dir,{maxFileBytes:1024,maxArchives:3}),base={phase:'receiving',message:'synthetic audit fixture',transport:'original-native',testMode:false,frames:1,lastFrameAt:1000,cards:{shop:[],augments:[],pickedAugment:null,shopReady:false,augmentsReady:false}};
     for(let n=0;n<6;n++)await writer.append(JSON.stringify({at:new Date(1000+n).toISOString(),type:'decision-state',schema:1,status:{...base,frames:n+1}})+'\n');
     const files=await traceFiles(dir);expect(files.length).toBeGreaterThan(1);
-    const out=path.join(dir,'export/frames.jsonl');await run(process.execPath,['scripts/replay-live-trace.mjs',dir,out],{cwd:process.cwd()});
+    const out=path.join(dir,'export/frames.jsonl');await run(process.execPath,['docs/research/tools/replay-live-trace.mjs',dir,out],{cwd:process.cwd()});
     const replay=(await fs.readFile(out,'utf8')).trim().split('\n').map(s=>JSON.parse(s));
     expect(replay.at(-1)).toMatchObject({clock:1005,status:{frames:6,lastFrameAt:1000}});expect(replay.every((r,i)=>!i||r.clock>replay[i-1].clock)).toBe(true);
     expect(decisionRecord({at:new Date().toISOString(),type:'decision-state',schema:1,status:{...base,testMode:true}})).toBeNull();
@@ -64,10 +64,10 @@ describe('bounded trace retention and replay',()=>{
   it('refuses input/output aliases and report collisions before truncating any captured evidence',async()=>withDirectory(async dir=>{
     const input=path.join(dir,'input.jsonl'),content='{"type":"monitor-start"}\n';await fs.writeFile(input,content);
     const alias=process.platform==='win32'?input.toUpperCase():input;
-    await expect(run(process.execPath,['scripts/replay-live-trace.mjs',input,alias],{cwd:process.cwd()})).rejects.toThrow(/not overwrite/);
+    await expect(run(process.execPath,['docs/research/tools/replay-live-trace.mjs',input,alias],{cwd:process.cwd()})).rejects.toThrow(/not overwrite/);
     expect(await fs.readFile(input,'utf8')).toBe(content);
     const report=path.join(dir,'export.report.json');await fs.writeFile(report,content);
-    await expect(run(process.execPath,['scripts/replay-live-trace.mjs',report,path.join(dir,'export.jsonl')],{cwd:process.cwd()})).rejects.toThrow(/not overwrite/);
+    await expect(run(process.execPath,['docs/research/tools/replay-live-trace.mjs',report,path.join(dir,'export.jsonl')],{cwd:process.cwd()})).rejects.toThrow(/not overwrite/);
     expect(await fs.readFile(report,'utf8')).toBe(content);
   }));
 });

@@ -2,6 +2,7 @@ import { utilityProcess, type UtilityProcess } from 'electron';
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { env } from 'node:process';
+import type { RatedAugment } from '../game/metatft-augments';
 import { createOriginalRecognition, ORIGINAL_TFT_CHANNEL } from '../recognition/original-events';
 import type { ReaderStatus } from '../recognition/status';
 import { prepareOriginalAssets } from './original-assets';
@@ -194,6 +195,7 @@ export function createNativeReader(onChange: (status: ReaderStatus) => void, opt
     snapshot,
     start,
     stop,
+    setAugmentTiers(augments: readonly RatedAugment[]) { reducer.setAugmentTiers(augments); publish(); },
     async dispose() { disposed = true; stop(); await closing; },
   };
 }

@@ -9,7 +9,8 @@ import { readerFreshMs } from '../game/reader-freshness';
 const status = shallowRef<ReaderStatus | null>(null);
 const expanded = ref(true);
 const pinned = ref<string[]>([]);
-const cost = ref(0);
+const costs = [1, 2, 3, 4, 5, 7] as const;
+const cost = ref<(typeof costs)[number]>(1);
 const selectedId = ref('');
 /** `now` drives the full tracker model and only moves on a new status or a freshness
  * deadline; `clock` ticks every second for the "N 秒前" label alone. */
@@ -46,20 +47,16 @@ const ranked = computed(() => {
     || (popularity.get(b.card.id) ?? 0) - (popularity.get(a.card.id) ?? 0)
     || a.index - b.index).map(entry => entry.card);
 });
-const filtered = computed(() => ranked.value.filter(card => !cost.value || card.cost === cost.value));
+const filtered = computed(() => ranked.value.filter(card => card.cost === cost.value));
 type Row = ReturnType<typeof liveTracker>['rows'][number];
 type StableRow = Row & { value: number | string };
 /** Display cache: keep the previous row object and value unless the number,
  * pin state or name actually changed. `v-memo` then skips unchanged cards. */
 const stable = ref<StableRow[]>([]);
-/** Copies held by other living players; the local player's own copies are excluded. */
-function displayValue(card: Row) {
-  return book.value.boardOnly || book.value.complete ? card.others : '—';
-}
 function syncRows() {
   const previous = new Map(stable.value.map(row => [row.id, row]));
   const next = filtered.value.map(card => {
-    const value = displayValue(card);
+    const value = book.value.hasHoldings ? card.others : '—';
     const old = previous.get(card.id);
     return old && old.value === value && old.tracked === card.tracked && old.name === card.name && old.contest === card.contest ? old : { ...card, value };
   });
@@ -72,7 +69,15 @@ function scheduleSync() {
 }
 watch(filtered, scheduleSync, { flush: 'post' });
 // User actions (cost filter, pin, reorder) apply at once; only pushed game updates are throttled.
-watch([cost, pinned, order], () => { if (syncTimer) { clearTimeout(syncTimer); syncTimer = undefined; } syncRows(); }, { flush: 'post' });
+watch([pinned, order], () => { if (syncTimer) { clearTimeout(syncTimer); syncTimer = undefined; } syncRows(); }, { flush: 'post' });
+function selectCost(tier: (typeof costs)[number]) {
+  if (cost.value === tier) return;
+  cost.value = tier;
+  selectedId.value = '';
+  dragId.value = '';
+  if (syncTimer) { clearTimeout(syncTimer); syncTimer = undefined; }
+  syncRows();
+}
 function dragStart(id: string, event: DragEvent) {
   dragId.value = id;
   if (event.dataTransfer) { event.dataTransfer.effectAllowed = 'move'; event.dataTransfer.setData('text/plain', id); }
@@ -91,12 +96,14 @@ function dropOn(id: string) {
   localStorage.setItem(ORDER_KEY, JSON.stringify(next));
 }
 const selected = computed(() => book.value.rows.find(card => card.id === selectedId.value));
-const trackerStatus = computed(() => book.value.error || (book.value.boardOnly
-  ? '他人已见 · 备战席 '+book.value.benches+'/'+book.value.alive+' · '+Math.max(0,Math.floor((clock.value-status.value!.lastFrameAt!)/1000))+' 秒前'
-  : book.value.complete ? '他人已拿' : '正在同步全场棋盘'));
-function count(card:typeof book.value.rows[number]){
-  return displayValue(card);
-}
+const trackerStatus = computed(() => {
+  const { error, complete, hasHoldings, boardOnly, benches, alive } = book.value;
+  if (error) return error;
+  if (complete) return '他人已拿';
+  if (!hasHoldings) return '正在同步全场棋盘';
+  const age = boardOnly ? " · " + Math.max(0, Math.floor((clock.value - status.value!.lastFrameAt!) / 1000)) + " 秒前" : "";
+  return "他人已见 · 备战席 " + benches + "/" + alive + age;
+});
 const roster = computed(() => status.value?.tracker?.snapshot?.players.map(player => player.name).sort().join('|') ?? '');
 let lastRoster = '';
 watch(roster, (value) => {
@@ -114,6 +121,24 @@ function togglePin(id: string) {
 }
 const collapse = () => window.tftDesktop.liveTracker('collapse');
 
+const toolbar = ref<HTMLElement | null>(null);
+const grid = ref<HTMLElement | null>(null);
+const detail = ref<HTMLElement | null>(null);
+let reportedHeight = 0;
+watch([toolbar, grid, detail], ([bar, cards, selection], _, onCleanup) => {
+  if (!bar || !cards) return;
+  const parts = selection ? [bar, cards, selection] : [bar, cards];
+  const observer = new ResizeObserver(() => {
+    // Measure intrinsic content even when the window caps the scrolling area.
+    const height = Math.ceil(parts.reduce((total, part) => total + part.getBoundingClientRect().height, 2));
+    if (height === reportedHeight) return;
+    reportedHeight = height;
+    void window.tftDesktop.resizeLiveTracker(height);
+  });
+  parts.forEach(part => observer.observe(part, { box: 'border-box' }));
+  onCleanup(() => observer.disconnect());
+}, { flush: 'post' });
+
 const off: Array<() => void> = [];
 let timer: ReturnType<typeof setInterval> | undefined;
 onMounted(async () => {
@@ -129,41 +154,44 @@ onUnmounted(() => { off.forEach(dispose => dispose()); clearInterval(timer); cle
 
 <template>
   <main class="live-tracker" data-live-tracker :data-expanded="expanded" :data-complete="book.complete">
-    <header>
-      <strong>记牌器</strong>
-      <span v-if="!expanded && (book.error || book.boardOnly)" class="coverage" :title="trackerStatus">{{ trackerStatus }}</span>
-      <span v-else-if="!expanded && !book.focus.length">{{ trackerShortcut }} 展开</span>
-      <div v-if="!expanded" class="quick-list">
-        <span v-for="card in book.focus" :key="card.id" :data-tracked-unit="card.id">
-          <img :src="'./champions/'+card.id+'.png'" alt="" /> {{ card.name }} <b :class="card.contest && 'contest-' + card.contest">{{ count(card) }}</b>
-        </span>
-      </div>
-      <template v-else>
-        <span class="coverage" :title="trackerStatus">{{ trackerStatus }}</span>
-        <button class="collapse" type="button" @click="collapse">收起 {{ trackerShortcut }}</button>
-      </template>
-    </header>
-    <template v-if="expanded">
-      <nav aria-label="费用筛选">
-        <button v-for="tier in [0, 1, 2, 3, 4, 5, 7]" :key="tier" type="button" :aria-pressed="cost === tier" @click="cost = tier">
-          {{ tier ? tier + '费' : '全部' }}
+    <div ref="toolbar" class="tracker-toolbar">
+      <header>
+        <strong>记牌器</strong>
+        <span v-if="!expanded && (book.error || (!book.complete && book.hasHoldings))" class="coverage" :title="trackerStatus">{{ trackerStatus }}</span>
+        <span v-else-if="!expanded && !book.focus.length">{{ trackerShortcut }} 展开</span>
+        <div v-if="!expanded" class="quick-list">
+          <span v-for="card in book.focus" :key="card.id" :data-tracked-unit="card.id">
+            <img :src="'./champions/'+card.id+'.png'" alt="" /> {{ card.name }} <b :class="card.contest && 'contest-' + card.contest">{{ book.hasHoldings ? card.others : '—' }}</b>
+          </span>
+        </div>
+        <template v-else>
+          <span class="coverage" :title="trackerStatus">{{ trackerStatus }}</span>
+          <button class="collapse" type="button" @click="collapse">收起 {{ trackerShortcut }}</button>
+        </template>
+      </header>
+      <nav v-if="expanded" aria-label="费用筛选">
+        <button v-for="tier in costs" :key="tier" type="button" :aria-pressed="cost === tier" @click="selectCost(tier)">
+          {{ tier }}费
         </button>
       </nav>
-      <div class="grid">
-        <button v-for="card in stable" :key="card.id" v-memo="[card.value, card.tracked, card.name, card.contest, selectedId === card.id, dragId === card.id]" :data-tracker-unit="card.id" class="entry" type="button"
-                draggable="true" :class="[{ dragging: dragId === card.id }, card.contest && 'contest-' + card.contest]" :data-contest="card.contest ?? undefined"
-                @dragstart="dragStart(card.id, $event)" @dragover.prevent @drop.prevent="dropOn(card.id)"
-                :aria-pressed="selectedId === card.id" :title="card.name" @click="selectedId = card.id">
-          <img :src="'./champions/'+card.id+'.png'" alt="" />
-          <span class="name">{{ card.name }}</span><b>{{ card.value }}</b>
-          <span v-if="card.tracked" class="pin-mark" aria-label="已置顶">◆</span>
-        </button>
+    </div>
+    <template v-if="expanded">
+      <div :key="cost" class="grid-scroll">
+        <div ref="grid" class="grid">
+          <button v-for="card in stable" :key="card.id" v-memo="[card.value, card.tracked, card.name, card.contest, selectedId === card.id, dragId === card.id]" :data-tracker-unit="card.id" class="entry" type="button"
+                  draggable="true" :class="[{ dragging: dragId === card.id }, card.contest && 'contest-' + card.contest]" :data-contest="card.contest ?? undefined"
+                  @dragstart="dragStart(card.id, $event)" @dragover.prevent @drop.prevent="dropOn(card.id)"
+                  :aria-pressed="selectedId === card.id" :title="card.name" @click="selectedId = card.id">
+            <img :src="'./champions/'+card.id+'.png'" alt="" />
+            <span class="name">{{ card.name }}</span><b>{{ card.value }}</b>
+            <span v-if="card.tracked" class="pin-mark" aria-label="已置顶">◆</span>
+          </button>
+        </div>
       </div>
-      <section v-if="selected" class="detail" data-live-tracker-detail>
+      <section v-if="selected" ref="detail" class="detail" data-live-tracker-detail>
         <div class="detail-heading">
           <strong>{{ selected.name }}</strong>
-          <span v-if="book.boardOnly">本方已见 {{ selected.own }} · 全场备战席 {{ book.benches }}/{{ book.alive }}</span>
-          <span v-else>自有 {{ selected.own }} · 他人 {{ book.complete ? selected.others + '/' + selected.pool : '待同步' }} · 池中 {{ selected.remaining ?? '待同步' }}</span>
+          <span>自有 {{ selected.own }} · 他人{{ book.complete ? '已拿' : '已见' }} {{ book.hasHoldings ? selected.others : '待同步' }}</span>
           <button type="button" :disabled="!selected.tracked && pinned.length >= 6" @click="togglePin(selected.id)">
             {{ selected.tracked ? '取消置顶' : '置顶' }}
           </button>
@@ -177,7 +205,8 @@ onUnmounted(() => { off.forEach(dispose => dispose()); clearInterval(timer); cle
 
 <style scoped>
 .live-tracker{height:100%;box-sizing:border-box;display:flex;flex-direction:column;overflow:hidden;color:#f5efe3;background:#1c1b19ed;border:1px solid #c7ad7548;border-radius:8px;font:13px/1.35 "Segoe UI","Microsoft YaHei",sans-serif}
-header{flex:0 0 40px;display:flex;align-items:center;gap:10px;padding:0 11px;white-space:nowrap}
+.tracker-toolbar{flex:none}
+header{height:40px;display:flex;align-items:center;gap:10px;padding:0 11px;white-space:nowrap}
 header strong{color:#ffe4ac;font-size:13px}
 header>span{font-size:11px;color:#c6baaa}
 .coverage{min-width:0;overflow:hidden;text-overflow:ellipsis}
@@ -189,7 +218,8 @@ button:hover,button[aria-pressed=true]{background:#cfb37729;border-color:#cfb377
 button:disabled{opacity:.45}
 .collapse{margin-left:auto}
 nav{padding:0 10px 7px;display:flex;gap:5px}
-.grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:4px;align-content:start;overflow:auto;flex:1;min-height:36px;padding:0 10px 8px}
+.grid-scroll{flex:1;min-height:0;overflow:auto}
+.grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:4px;align-content:start;min-height:36px;padding:0 10px 8px}
 .entry{position:relative;display:grid;grid-template-columns:24px minmax(0,1fr) auto;align-items:center;gap:4px;min-height:32px;text-align:left;padding:3px 5px;font-size:12px;cursor:grab}
 .entry.dragging{opacity:.35}
 .entry .name{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
@@ -200,7 +230,7 @@ nav{padding:0 10px 7px;display:flex;gap:5px}
 .entry.contest-contested{border-color:#e8994a77}.entry.contest-contested b,.quick-list b.contest-contested{color:#f2a65a}
 .entry.contest-heavy{border-color:#e0575788}.entry.contest-heavy b,.quick-list b.contest-heavy{color:#ef6b6b}
 .pin-mark{position:absolute;color:#e9be68;top:0;right:1px;font-size:7px}
-.detail{display:flex;align-items:center;flex-wrap:wrap;gap:5px 10px;padding:8px 10px;border-top:1px solid #ffffff16;color:#cbc1b4;min-height:36px;font-size:11px}
+.detail{flex:none;display:flex;align-items:center;flex-wrap:wrap;gap:5px 10px;padding:8px 10px;border-top:1px solid #ffffff16;color:#cbc1b4;min-height:36px;font-size:11px}
 .detail-heading{display:flex;align-items:center;gap:9px;width:100%}
 .detail-heading strong{color:#f5efe3;font-size:13px}
 .detail-heading button{margin-left:auto}

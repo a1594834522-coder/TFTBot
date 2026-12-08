@@ -10,5 +10,5 @@ export function decisionFingerprint(status:ReaderStatus,now:number):string{
   };
   return JSON.stringify(stable({phase:status.phase,transport:status.transport,testMode:status.testMode,
     liveFreshness:ageBucket(status.lastFrameAt,now),cards:{...cards,...(battleBoards?{battleBoards:{local:observation(battleBoards.local,false),opponents:Object.fromEntries(Object.entries(battleBoards.opponents).map(([id,board])=>[id,observation(board,true)]))}}:{})},
-    tracker:status.tracker?.snapshot??null}));
+    tracker:status.tracker?.snapshot??null,matchId:status.matchId,fight:status.fight,clientBattle:status.clientBattle}));
 }

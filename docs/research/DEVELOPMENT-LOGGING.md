@@ -1,10 +1,10 @@
 # 开发记录版
 
-双击根目录的`启动开发记录版.cmd`。启动器先构建源码，成功后关闭本项目旧实例，再启动开发记录版和只读采集。按 Ctrl+Alt+T 展开或收起记牌器。
+从仓库根目录用 PowerShell 运行 `powershell -NoProfile -ExecutionPolicy Bypass -File .\docs\research\tools\start-development.ps1`。脚本先构建源码，成功后关闭本项目旧实例，再启动开发记录和只读采集。按 Ctrl+Alt+T 展开或收起记牌器。
 
 每次启动使用独立的`dist/live-monitor/dev-时间/`目录，当前入口信息保存在`dist/tonight-development.json`。
 
-可以用 `scripts/start-development.ps1 -AmumuResources <resources目录>` 切换完整的 Amumu 采集组件。开发启动器会沿用最近一次选择的目录。
+可以用 `docs/research/tools/start-development.ps1 -AmumuResources <resources目录>` 切换完整的 Amumu 采集组件。开发启动器会沿用最近一次选择的目录。
 
 - `native-packet-detailed`保存变化的原生事件原文、字段名、解析接受情况、字节数与SHA-256，覆盖商店、海克斯、全场持牌和未知字段。相同事件合并，五秒至少留一次心跳并注明省略数量；接受情况变化也会另记。
 - 每包超过256KB时明确标记截断并保存原始字节前缀；非法编码/JSON保留至多64KB原始字节，不能当成已解析事件。

@@ -29,6 +29,17 @@ describe('原版原生识别协议的 TS 接入', () => {
     reader.accept(packet('tft_augments', { ...choices, augment_2: { name: 'unknown' } }));
     expect(reader.view().augmentsReady).toBe(false);
   });
+  it('应用新评级时立即更新当前卡片，重连后继续使用新快照', () => {
+    const reader = createOriginalRecognition();
+    reader.accept(packet('tft_augments', choices));
+    const updated = bundledAugmentTiers.augments.slice(0, 3).map((card, i) => ({ ...card, rating: (['D', 'C', 'B'] as const)[i] }));
+    reader.setAugmentTiers(updated);
+    expect(reader.view().augments.map(card => [card?.id, card?.rating])).toEqual(updated.map(card => [card.id, card.rating]));
+    expect(reader.view().augmentsReady).toBe(true);
+    reader.reset();
+    reader.accept(packet('tft_augments', choices));
+    expect(reader.view().augments.map(card => card?.rating)).toEqual(['D', 'C', 'B']);
+  });
   it('选择后和空帧清理旧海克斯，断开后清理全部状态', () => {
     const reader = createOriginalRecognition(); reader.accept(packet('tft_augments', choices));
     reader.accept(packet('tft_picked_augment', bundledAugmentTiers.augments[0].id));

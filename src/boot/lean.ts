@@ -402,7 +402,7 @@ export async function boot(opts: BootOptions = {}): Promise<BootHandle> {
       };
       offShadow = cube.games.events.on('update-info', onUpdate) as any;
     } catch {}
-    // 真机调试用：控制台可直接拷贝 dump 喂 scripts/shadow.mjs
+    // 真机调试用：控制台可直接拷贝 dump 喂 docs/research/tools/shadow.mjs
     try {
       (globalThis as any).__TFTBOT_SHADOW__ = {
         dump: () => shadow!.dump(),

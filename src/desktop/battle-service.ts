@@ -1,7 +1,7 @@
 import {utilityProcess,type UtilityProcess} from 'electron';
 import path from 'node:path';
 import type {ReaderStatus} from '../recognition/status';
-import {battleRequest,emptyBattleForecast,type BattleForecast,type BattleRequest,type OpponentPrior} from '../game/battle-forecast';
+import {battleRequest,freshClientBattle,emptyBattleForecast,type BattleForecast,type BattleRequest,type OpponentPrior} from '../game/battle-forecast';
 
 /** Latest-state-only scheduling. Model work never blocks the native reader or UI event loop. */
 export function createBattleService(publish:(forecast:BattleForecast)=>void,diagnostic?:(event:Record<string,unknown>)=>void){
@@ -69,7 +69,7 @@ export function createBattleService(publish:(forecast:BattleForecast)=>void,diag
     snapshot:()=>structuredClone(current),
     update(status:ReaderStatus,prior?:OpponentPrior){
       if(disposed)return;
-      if(status.phase==='receiving' && status.matchId && status.fight?.active){
+      if(status.phase==='receiving' && status.matchId && status.fight?.active && !freshClientBattle(status.clientBattle,Date.now())){
         if(request && requestGame===status.matchId)return;
         if(status.lastFrameAt===null || status.lastFrameAt>status.fight.at){
           if(key){key='';request=null;idle('等待下一次备战棋盘');}

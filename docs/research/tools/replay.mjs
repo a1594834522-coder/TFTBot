@@ -2,8 +2,8 @@
 /**
  * replay.mjs —— 回放一段录下来的对局事件（JSONL），输出每帧/最终的游戏视图。
  *
- *   node scripts/replay.mjs tests/fixtures/round.jsonl
- *   node scripts/replay.mjs my-run.jsonl --set 19 --tracker --json
+ *   node docs/research/tools/replay.mjs tests/fixtures/round.jsonl
+ *   node docs/research/tools/replay.mjs my-run.jsonl --set 19 --tracker --json
  *
  * 用途：
  *   - 重写回归：同一份录像，比对 TS 版与本实现输出
@@ -15,7 +15,7 @@ import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
-const mod = await import(pathToFileURL(path.join(here, '..', 'dist', 'tftbot-core.js')).href).catch((e) => {
+const mod = await import(pathToFileURL(path.join(here, '..', '..', '..', 'dist', 'tftbot-core.js')).href).catch((e) => {
   console.error('先构建：npm run build（需要 dist/tftbot-core.js）');
   throw e;
 });
@@ -32,7 +32,7 @@ const set = Number(get('set', String(mod.CURRENT_SET)));
 mod.requireCurrentSeason(set);
 
 if (!file) {
-  console.error('用法: node scripts/replay.mjs <record.jsonl> [--set 19] [--tracker] [--json]');
+  console.error('用法: node docs/research/tools/replay.mjs <record.jsonl> [--set 19] [--tracker] [--json]');
   process.exit(2);
 }
 

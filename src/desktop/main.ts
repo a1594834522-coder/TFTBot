@@ -6,7 +6,7 @@ import { mkdirSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
 import { createFileStorage } from './storage';
 import { createMetatftClient } from '../core/metatft';
-import { parseAugmentTiers } from '../game/metatft-augments';
+import { bundledAugmentTiers, parseAugmentTiers, type AugmentTierSnapshot } from '../game/metatft-augments';
 import { requireCurrentSeason } from '../game/current-season';
 import { createNativeReader } from './native-reader';
 import { createClientBoardReader } from './client-board';
@@ -64,35 +64,55 @@ function trusted(event: IpcMainEvent | IpcMainInvokeEvent) {
   if (!owned || url.protocol !== 'tftbot:' || url.host !== 'app') throw new Error('无效桌面请求');
 }
 
-async function runLiveHudSmoke(hud: ReturnType<typeof createLiveHud>, forecast: () => { phase: string }) {
+async function runLiveHudSmoke(hud: ReturnType<typeof createLiveHud>, forecast: () => { phase: string },
+  reader: Pick<ReturnType<typeof createNativeReader>, 'snapshot' | 'stop'>, setSmokeOverlay: (rows: boolean, augments: boolean) => void) {
   const readTracker = (code: string) => hud.tracker.webContents.executeJavaScript(code);
   const readBattle = (code: string) => hud.battle.webContents.executeJavaScript(code);
+  const readRatings = () => readBattle("Array.from(document.querySelectorAll('[data-anchored-rating]')).map(el => [el.dataset.anchoredRating, el.querySelector('b').textContent])");
   const wait = () => new Promise(resolve => setTimeout(resolve, 125));
   let ready = false;
   for (let i = 0; i < 80; i++) {
     ready = forecast().phase === 'ready' &&
       await readTracker("document.querySelector('[data-live-tracker]')?.dataset.complete === 'true'") &&
-      await readBattle("Array.from(document.querySelectorAll('[data-player-winrate]')).some(r => r.textContent.includes('%'))");
+      await readBattle("Array.from(document.querySelectorAll('[data-player-winrate]')).some(r => r.textContent.includes('%'))") &&
+      (await readRatings()).length === 3;
     if (ready) break;
     await wait();
   }
-  if (!ready) throw new Error('局内记牌与逐对手胜率未就绪');
+  if (!ready) throw new Error('局内记牌、逐对手胜率或海克斯评级未就绪');
+  const ratings = await readRatings();
+  const expectedRatings = reader.snapshot().cards.augments.map(card => [card?.id, card?.rating]);
+  if (JSON.stringify(ratings) !== JSON.stringify(expectedRatings)) throw new Error('局内海克斯评级和卡片顺序不匹配');
   if (BrowserWindow.getAllWindows().length !== 2 || hud.tracker.isFocusable() || hud.battle.isFocusable()) {
     throw new Error('局内模式存在抢焦点窗口');
   }
   if (!hud.expanded() || hud.tracker.getBounds().height <= 42) throw new Error('记牌器启动时未展开');
-  let unit = '';
-  for (let i = 0; i < 20 && !unit; i++) {
-    unit = await readTracker("document.querySelector('[data-tracker-unit]')?.dataset.trackerUnit ?? ''");
-    if (!unit) await wait();
+  const fees = await readTracker("Array.from(document.querySelectorAll('nav[aria-label=费用筛选] button'), button => button.textContent.trim()).join(',')");
+  if (fees !== '1费,2费,3费,4费,5费,7费') throw new Error('记牌器费用筛选项有误');
+  async function waitForTier(tier: number, showDetail = false) {
+    const expected = shopCatalog.filter(card => card.cost === tier).map(card => card.character_id).sort();
+    for (let i = 0; i < 20; i++) {
+      const { ids, contentHeight, detail } = await readTracker(`({
+        ids: Array.from(document.querySelectorAll('[data-tracker-unit]'), card => card.dataset.trackerUnit),
+        contentHeight: Math.ceil(Array.from(document.querySelectorAll('.tracker-toolbar, .grid, .detail'))
+          .reduce((height, item) => height + item.getBoundingClientRect().height, 2)),
+        detail: document.querySelector('[data-live-tracker-detail]')?.textContent ?? ''
+      })`) as { ids: string[]; contentHeight: number; detail: string };
+      const height = hud.tracker.getBounds().height;
+      if (JSON.stringify([...ids].sort()) === JSON.stringify(expected) && !!detail === showDetail && height === contentHeight) {
+        return { unit: ids[0], height, detail };
+      }
+      await wait();
+    }
+    throw new Error(`记牌器 ${tier} 费的英雄或窗口高度有误`);
   }
-  if (!unit || await readTracker("document.querySelectorAll('[data-tracker-unit]').length") !== shopCatalog.length) {
-    throw new Error('未选阵时无法查全场牌池');
-  }
+  const oneCost = await waitForTier(1);
+  await readTracker("Array.from(document.querySelectorAll('nav button')).find(button => button.textContent.trim() === '7费').click()");
+  const sevenCost = await waitForTier(7);
+  if (sevenCost.height >= oneCost.height) throw new Error('费用切换后记牌器没有缩短');
   await readTracker("document.querySelector('[data-tracker-unit]').click()");
-  await wait();
-  const detail = await readTracker("document.querySelector('[data-live-tracker-detail]')?.textContent ?? ''");
-  if (!detail.includes('池中') || !detail.includes('自有')) throw new Error('目标持牌详情缺失');
+  const { unit, height, detail } = await waitForTier(7, true);
+  if (height <= sevenCost.height || !detail.includes('已拿') || !detail.includes('自有')) throw new Error('目标持牌详情未展开');
   if (smokeDir) {
     const expandedCapture = await hud.tracker.webContents.capturePage(undefined, { stayHidden:true, stayAwake:true });
     await fs.writeFile(path.join(smokeDir, 'live-tracker-expanded.png'), expandedCapture.toPNG());
@@ -102,20 +122,59 @@ async function runLiveHudSmoke(hud: ReturnType<typeof createLiveHud>, forecast: 
   await wait();
   const pinned = await readTracker(`Array.from(document.querySelectorAll('[data-tracked-unit]')).some(r => r.dataset.trackedUnit === ${JSON.stringify(unit)})`);
   if (!pinned || hud.tracker.getBounds().height !== 42) throw new Error('记牌器收起后置顶失效');
-  // The battle layer covers only the right strip: check the badge's right edge lands at x=.94 of the game.
-  const badge = await readBattle("Array.from(document.querySelectorAll('[data-player-winrate]')).map(r => ({id:r.dataset.playerWinrate,top:r.style.top,gap:innerWidth-r.getBoundingClientRect().right,expected:.06*screen.width/screen.height*innerHeight}))");
-  if (!badge.some((row: { id: string; top: string; gap: number; expected: number }) => row.id === '协议对手#002' && row.top === '25%' && Math.abs(row.gap - row.expected) < 2)) {
-    throw new Error('对手胜率角标未按身份和画面位置对齐');
+  const readBadges = () => readBattle(`Array.from(document.querySelectorAll('[data-player-winrate]'), row => {
+    const layer = row.parentElement.getBoundingClientRect();
+    const anchorX = layer.left + layer.width * parseFloat(row.style.left) / 100;
+    const markerGap = Math.round(anchorX - row.getBoundingClientRect().right);
+    const scoreLeft = row.querySelector('.win-rate').getBoundingClientRect().left;
+    const alerts = Array.from(row.querySelectorAll('[data-three-star-alert]'), alert => ({ copies: Number(alert.dataset.copies),
+      urgent: alert.classList.contains('urgent'), leftOfScore: alert.getBoundingClientRect().right < scoreLeft }));
+    return {id:row.dataset.playerWinrate,top:row.style.top,left:row.style.left,text:row.textContent,markerGap,alerts};
+  })`);
+  const hasAlignedBadge = (rows: Array<{ id: string; top: string; left: string; markerGap: number; alerts: Array<{copies: number; urgent: boolean; leftOfScore: boolean}> }>) =>
+    rows.some(row => row.id === '协议对手#002' && row.top === '25%' && row.left === '94%' && row.markerGap >= 24 && row.markerGap <= 48 &&
+      row.alerts.length===2 && row.alerts[0].copies===8 && row.alerts[0].urgent && row.alerts[1].copies===7 && !row.alerts[1].urgent && row.alerts.every(alert=>alert.leftOfScore));
+  let badge = await readBadges();
+  for (let i = 0; i < 20 && !hasAlignedBadge(badge); i++) {
+    await wait();
+    badge = await readBadges();
   }
+  if (!hasAlignedBadge(badge)) {
+    throw new Error('对手胜率与三星预警未按身份和画面位置对齐');
+  }
+  const gameBounds = screen.getPrimaryDisplay().bounds;
+  if (hud.battle.getBounds().width !== gameBounds.width) throw new Error('海克斯评级未覆盖完整游戏区域');
   if (smokeDir) {
     const photo = await hud.battle.webContents.capturePage(undefined, { stayHidden: true, stayAwake: true });
     if (photo.toBitmap()[3] !== 0) throw new Error('对手胜率叠加层背景不透明');
     await fs.writeFile(path.join(smokeDir, 'live-battle.png'), photo.toPNG());
     await fs.writeFile(path.join(smokeDir, 'live-tracker.png'), (await hud.tracker.webContents.capturePage(undefined, {stayHidden:true,stayAwake:true})).toPNG());
-    await fs.writeFile(path.join(smokeDir, 'live-hud-checks.json'), JSON.stringify({ badge, pinned, forecast: forecast() }, null, 2));
+    const trackerHeights = { oneCost: oneCost.height, sevenCost: sevenCost.height, detail: height, collapsed: hud.tracker.getBounds().height };
+    await fs.writeFile(path.join(smokeDir, 'live-hud-checks.json'), JSON.stringify({ badge, ratings, trackerHeights, pinned, forecast: forecast() }, null, 2));
+  }
+  setSmokeOverlay(true, false);
+  await wait();
+  const compactBadge = await readBattle(`(() => {
+    const row = Array.from(document.querySelectorAll('[data-player-winrate]')).find(el => el.dataset.playerWinrate === '协议对手#002');
+    if (!row || !row.classList.contains('strip')) return null;
+    const gap = innerWidth - row.getBoundingClientRect().right - parseFloat(row.style.right) * innerHeight / 100;
+    return { gap, top: row.style.top, alerts: row.querySelectorAll('[data-three-star-alert]').length };
+  })()`) as { gap: number; top: string; alerts: number } | null;
+  if (hud.battle.getBounds().width !== Math.round(gameBounds.height * .36) || (await readRatings()).length ||
+    !compactBadge || compactBadge.top !== '25%' || compactBadge.gap < 23 || compactBadge.gap > 49 || compactBadge.alerts !== 2) {
+    throw new Error('胜率浮窗缩到右侧后，胜率或三星预警位置有误');
+  }
+  setSmokeOverlay(false, true);
+  await wait();
+  if (await readBattle("document.querySelectorAll('[data-player-winrate]').length") ||
+    (await readRatings()).length !== 3 || (!headlessSmoke && !hud.battle.isVisible())) {
+    throw new Error('没有对手头像时局内海克斯评级未显示');
   }
   hud.sync(null, false);
   if (hud.tracker.isVisible() || hud.battle.isVisible()) throw new Error('切出游戏后局内浮窗仍可见');
+  reader.stop();
+  await wait();
+  if ((await readRatings()).length) throw new Error('采集停止后局内海克斯评级仍可见');
   console.log('LIVE_HUD_SMOKE_PASS');
 }
 
@@ -123,11 +182,12 @@ async function start() {
   let selectedComp: ReturnType<typeof resolveSelectedComp> = null;
   const nativeSmoke = process.argv.includes('--native-smoke');
   let leaderboard:ReturnType<typeof createLeaderboardService>|null=null;
+  let smokeOpponentRows = true, smokeAugments = true;
   const monitorDirectory=path.resolve(process.env.TFTBOT_MONITOR_DIR||path.join(app.getPath('userData'),'live-monitor'));
   const monitor = !smoke ? createLiveMonitor(monitorDirectory,{detailed:developmentMonitor}) : null;
   reportFatal = (kind, error) => { try { monitor?.note('main-error', { kind, message: String((error as Error)?.stack ?? error).slice(0, 4000) }); } catch { /* logging must not throw */ } };
   monitor?.note('app-runtime',{development:developmentMonitor,version:applicationVersion,pid:process.pid,executable:app.getPath('exe'),appPath:app.getAppPath(),userData:app.getPath('userData'),
-    ...(developmentMonitor?{mainSha256:createHash('sha256').update(await fs.readFile(__filename)).digest('hex')}:{}),versions:{electron:process.versions.electron,node:process.versions.node,chrome:process.versions.chrome}});
+    mainSha256:createHash('sha256').update(await fs.readFile(__filename)).digest('hex'),versions:{electron:process.versions.electron,node:process.versions.node,chrome:process.versions.chrome}});
   const battles=createBattleService(value=>{for(const target of [window,overlayWindow,augmentWindow])if(target&&!target.isDestroyed())target.webContents.send('desktop:battle:update',value);liveHud?.send('desktop:battle:update',value);syncAugmentLayer(reader.snapshot());monitor?.note('battle-forecast',value);},developmentMonitor?event=>monitor?.note('decision-diagnostic',event):undefined);
   if(!smoke)battles.warm();
   function notifyReader(){const status=reader.snapshot();publishReader(status);monitor?.status(status);}
@@ -148,9 +208,10 @@ async function start() {
   function gameStatus(status: ReturnType<typeof reader.snapshot>) {
     if (leaderboard) status.opponentVision = leaderboard.state();
     else if (liveHudSmoke) {
+      if (!smokeAugments) status.cards = { ...status.cards, augments: [] };
       const opponents = status.tracker?.snapshot?.players.filter(p => !p.isLocal && p.health > 0) ?? [];
       status.opponentVision = { round: status.cards.round ?? null, at: Date.now(), message: '测试头像', candidates: [],
-        rows: opponents.map((p, i) => ({ id: p.name, x: .94, y: .25 + .07 * i })) };
+        rows: smokeOpponentRows ? opponents.map((p, i) => ({ id: p.name, x: .94, y: .25 + .07 * i })) : [] };
     }
     return status;
   }
@@ -214,6 +275,27 @@ async function start() {
     return net.fetch(pathToFileURL(file).toString());
   });
   session.defaultSession.setPermissionRequestHandler((_contents, _permission, callback) => callback(false));
+  const augmentFile = path.join(app.getPath('userData'), 'metatft-augments.json');
+  const client = createMetatftClient({ timeoutMs: 15_000, retries: 1 });
+  async function readCachedAugmentTiers() {
+    try {
+      const cached = parseAugmentTiers(JSON.parse(await fs.readFile(augmentFile, 'utf8')));
+      requireCurrentSeason(cached.set);
+      return cached;
+    } catch { return null; }
+  }
+  async function fetchAugmentTiers() {
+    const [patch, response] = await Promise.all([client.patch(), client.augmentTiers()]);
+    const raw = { meta: { patch: `${patch.patch}${patch.b_patch_version ?? ''}`, fetchedAt: new Date().toISOString() }, response };
+    const snapshot = parseAugmentTiers(raw);
+    requireCurrentSeason(snapshot.set);
+    return { raw, snapshot };
+  }
+  async function cacheAugmentTiers(raw: unknown) {
+    await fs.mkdir(path.dirname(augmentFile), { recursive: true });
+    await fs.writeFile(augmentFile + '.tmp', JSON.stringify(raw), 'utf8');
+    await fs.rename(augmentFile + '.tmp', augmentFile);
+  }
   if (liveMode) {
     ipcMain.handle('desktop:live-tracker', (event, action) => {
       trusted(event);
@@ -221,15 +303,49 @@ async function start() {
       if (action === 'collapse') return liveHud!.collapse();
       throw new Error('无效记牌器操作');
     });
+    ipcMain.handle('desktop:live-tracker:resize', (event, height) => {
+      trusted(event);
+      if (!liveHud || event.sender !== liveHud.tracker.webContents || !Number.isSafeInteger(height) || height <= 0) {
+        throw new Error('无效记牌器高度');
+      }
+      liveHud.resizeTracker(height);
+    });
     liveHud = createLiveHud(() => { reader.stop(); void reader.start(); }, smoke, headlessSmoke,
       expanded => monitor?.note('live-tracker-expanded', { expanded }), (event, data) => monitor?.note(event, data));
     await liveHud.ready;
     monitor?.note('live-hud-ready',{tracker:'live-tracker',battle:'live-battle',trackerShortcut,desktopWindow:false});
     if (!liveHudSmoke) leaderboard = createLeaderboardService(reader.snapshot, () => publishReader(reader.snapshot()),
       detail => monitor?.note('leaderboard', { detail }));
+    if (!smoke && !clientStatsOnly) {
+      let lastAugmentUpdate = Date.parse(bundledAugmentTiers.updatedAt);
+      function applyAugmentTiers(snapshot: AugmentTierSnapshot) {
+        const time = Date.parse(snapshot.updatedAt);
+        if (!Number.isFinite(time) || time <= lastAugmentUpdate) return false;
+        lastAugmentUpdate = time;
+        reader.setAugmentTiers(snapshot.augments);
+        monitor?.note('augment-tiers', { set: snapshot.set, patch: snapshot.patch, updatedAt: snapshot.updatedAt, rated: snapshot.augments.length });
+        return true;
+      }
+      async function refreshAugmentTiers() {
+        try {
+          const { raw, snapshot } = await fetchAugmentTiers();
+          if (applyAugmentTiers(snapshot)) await cacheAugmentTiers(raw);
+        } catch (error) { monitor?.note('augment-tiers-error', String(error)); }
+      }
+      void readCachedAugmentTiers().then(cached => {
+        if (cached) applyAugmentTiers(cached);
+        return refreshAugmentTiers();
+      });
+      const refreshTimer = setInterval(() => void refreshAugmentTiers(), 60 * 60 * 1000);
+      app.once('before-quit', () => clearInterval(refreshTimer));
+    }
     await reader.start();
     if (liveHudSmoke) {
-      await runLiveHudSmoke(liveHud, () => battles.snapshot());
+      await runLiveHudSmoke(liveHud, () => battles.snapshot(), reader, (rows, augments) => {
+        smokeOpponentRows = rows;
+        smokeAugments = augments;
+        notifyReader();
+      });
       app.quit();
     }
     return;
@@ -276,10 +392,11 @@ async function start() {
       const bounds = !gameActive ? null : liveHudSmoke ? screen.getPrimaryDisplay().bounds
         : status.gameBounds ? screen.screenToDipRect(null, status.gameBounds) : null;
       const rows=gameStatus(status).opponentVision?.rows.length??0;
-      liveHud.sync(bounds,rows>0);
+      const hasAugments = status.phase === 'receiving' && status.cards.augments.some(Boolean);
+      liveHud.sync(bounds, rows > 0 || hasAugments, hasAugments);
       if(developmentMonitor){
-        const layout=JSON.stringify([!!bounds,rows,liveHud.battle.isVisible()]);
-        if(layout!==lastLayout){lastLayout=layout;monitor?.note('hud-layout',{gameVisible:!!bounds,rows,battleVisible:liveHud.battle.isVisible()});}
+        const layout=JSON.stringify([!!bounds,rows,hasAugments,liveHud.battle.isVisible()]);
+        if(layout!==lastLayout){lastLayout=layout;monitor?.note('hud-layout',{gameVisible:!!bounds,rows,hasAugments,battleVisible:liveHud.battle.isVisible()});}
       }
       return;
     }
@@ -307,8 +424,6 @@ async function start() {
     syncAugmentLayer(reader.snapshot());
     return selectedComp;
   });
-  const augmentFile = path.join(app.getPath('userData'), 'metatft-augments.json');
-  const client = createMetatftClient({ timeoutMs: 15_000, retries: 1 });
   ipcMain.handle('desktop:storage', async (event, action, key, value) => {
     trusted(event);
     if (action === 'get') return storage.getItem(key);
@@ -318,17 +433,10 @@ async function start() {
   });
   ipcMain.handle('desktop:augments', async (event, cachedOnly) => {
     trusted(event);
-    if (cachedOnly === true) {
-      try { const cached = parseAugmentTiers(JSON.parse(await fs.readFile(augmentFile, 'utf8'))); requireCurrentSeason(cached.set); return cached; } catch { return null; }
-    }
-    const [patch, response] = await Promise.all([client.patch(), client.augmentTiers()]);
-    const raw = { meta: { patch: patch.patch + patch.b_patch_version, fetchedAt: new Date().toISOString() }, response };
-    const parsed = parseAugmentTiers(raw);
-    requireCurrentSeason(parsed.set);
-    await fs.mkdir(path.dirname(augmentFile), { recursive: true });
-    await fs.writeFile(augmentFile + '.tmp', JSON.stringify(raw), 'utf8');
-    await fs.rename(augmentFile + '.tmp', augmentFile);
-    return parsed;
+    if (cachedOnly === true) return readCachedAugmentTiers();
+    const { raw, snapshot } = await fetchAugmentTiers();
+    await cacheAugmentTiers(raw);
+    return snapshot;
   });
   ipcMain.handle('desktop:recording', async (event) => {
     trusted(event);

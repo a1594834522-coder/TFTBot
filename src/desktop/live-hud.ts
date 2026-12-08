@@ -2,6 +2,9 @@ import { app, BrowserWindow, globalShortcut, Menu, nativeImage, Tray, type Recta
 import path from 'node:path';
 import { trackerShortcut } from './hud-hotkeys';
 
+const collapsedHeight = 42;
+const maxTrackerHeight = 385;
+
 export function createLiveHud(reconnect: () => void, smoke = false, headless = false, onExpanded?: (value: boolean) => void,
   onDiagnostic?: (event: string, data: Record<string, unknown>) => void) {
   let disposed = false;
@@ -22,7 +25,7 @@ export function createLiveHud(reconnect: () => void, smoke = false, headless = f
   }
   function layer(title: string) {
     const window = new BrowserWindow({
-      title, width: 480, height: 42, frame: false, transparent: true, backgroundColor: '#00000000',
+      title, width: 480, height: collapsedHeight, frame: false, transparent: true, backgroundColor: '#00000000',
       focusable: false, alwaysOnTop: true, skipTaskbar: true, movable: false, resizable: false, show: false,
       webPreferences: {
         preload: path.join(__dirname, 'preload.cjs'), contextIsolation: true, nodeIntegration: false,
@@ -39,15 +42,17 @@ export function createLiveHud(reconnect: () => void, smoke = false, headless = f
     return window;
   }
   const tracker = layer('TFTBot · 局内记牌器');
-  const battle = layer('TFTBot · 对手胜率');
+  const battle = layer('TFTBot · 局内评级与胜率');
   const trackerUrl = 'tftbot://app/index.html#live-tracker', battleUrl = 'tftbot://app/index.html#live-battle';
   recover(tracker, trackerUrl, 'live-tracker');
   recover(battle, battleUrl, 'live-battle');
   let expanded = true;
+  let expandedHeight = 116;
   tracker.setIgnoreMouseEvents(false);
   let enabled = true;
   let activeBounds: Rectangle | null = null;
-  let showBattle = false;
+  let showGameLayer = false;
+  let showAugments = false;
 
   function place(window: BrowserWindow, bounds: Rectangle, visible: boolean) {
     if (window.isDestroyed()) return;
@@ -69,13 +74,14 @@ export function createLiveHud(reconnect: () => void, smoke = false, headless = f
     const bounds = activeBounds;
     place(tracker, {
       x: bounds.x + 12, y: bounds.y + 10,
-      width: Math.min(488, bounds.width - 24), height: expanded ? Math.min(385, bounds.height - 20) : 42,
+      width: Math.min(488, bounds.width - 24), height: expanded ? Math.min(expandedHeight, bounds.height - 20) : collapsedHeight,
     }, true);
     // The opponent badges sit beside the right-hand leaderboard (game-height × 0.36 wide,
     // see leaderboardStrip); a full-game transparent layer made Windows composite the
     // whole frame. Full height keeps the renderer's vh-based sizes unchanged.
     const strip = Math.min(bounds.width, Math.round(bounds.height * .36));
-    place(battle, { x: bounds.x + bounds.width - strip, y: bounds.y, width: strip, height: bounds.height }, showBattle);
+    const battleBounds = showAugments ? bounds : { x: bounds.x + bounds.width - strip, y: bounds.y, width: strip, height: bounds.height };
+    place(battle, battleBounds, showGameLayer);
   }
   function setExpanded(value: boolean) {
     if (expanded === value) return;
@@ -126,9 +132,16 @@ export function createLiveHud(reconnect: () => void, smoke = false, headless = f
         if (!window.isDestroyed()) window.webContents.send(channel, value);
       }
     },
-    sync(bounds: Rectangle | null, hasOpponentRows: boolean) {
+    sync(bounds: Rectangle | null, hasGameLayerContent: boolean, hasAugments = false) {
       activeBounds = bounds && bounds.width >= 480 && bounds.height >= 320 ? bounds : null;
-      showBattle = hasOpponentRows;
+      showGameLayer = hasGameLayerContent;
+      showAugments = hasAugments;
+      layout();
+    },
+    resizeTracker(height: number) {
+      const next = Math.max(collapsedHeight, Math.min(maxTrackerHeight, height));
+      if (expandedHeight === next) return;
+      expandedHeight = next;
       layout();
     },
     collapse() { setExpanded(false); return expanded; },

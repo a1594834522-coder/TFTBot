@@ -3,7 +3,7 @@ import { z } from 'zod';
 import { ChampionPlacement } from '../core/events';
 import { mapScoreboard,parseScoreboard,ScoreboardCalibration,scoreboardRosterKey } from './scoreboard';
 import { dataset } from '../game/tft-data';
-import { bundledAugmentTiers } from '../game/metatft-augments';
+import { bundledAugmentTiers, type RatedAugment } from '../game/metatft-augments';
 import { chineseName } from '../game/names';
 import type { RosterEntry, PlayerInfo } from '../core/events';
 import { buildSnapshot, type RosterSnapshot } from '../game/roster';
@@ -82,7 +82,7 @@ export function decodeOriginalInfo(payload: Uint8Array | string): OriginalRecogn
     return result.ok ? result.data as OriginalRecognizedEvent : null;
   } catch { return null; }
 }
-const augmentRatings = new Map(bundledAugmentTiers.augments.map(a => [a.id, a]));
+const bundledRatings = new Map(bundledAugmentTiers.augments.map(a => [a.id, a.rating]));
 function hero(id: string): RecognitionCard | null {
   if (!id || id === 'Sold') return null;
   const combatId=combatHeroId(id);
@@ -90,14 +90,17 @@ function hero(id: string): RecognitionCard | null {
   const entry = dataset.characterById(id);
   return { id,...(combatId!==id?{combatId}:{}), known: !!entry, name: entry?.display_name ?? '未识别英雄' };
 }
-function augment(id: string): RecognitionCard | null {
-  if (!id) return null;
-  const name = chineseName('augments', id);
-  const rating = augmentRatings.get(id)?.rating;
-  return { id, name: name === '名称待更新' ? '未识别海克斯' : name, known: name !== '名称待更新', rating };
-}
+const augmentChoices = (augments: RecognitionView['augments']) => ({
+  augments, augmentsReady: augments.length === 3 && augments.every(card => !!card?.known && !!card.rating),
+});
 const empty = (): RecognitionView => ({ shop: [], augments: [], pickedAugment: null, shopReady: false, augmentsReady: false, level: null });
 export function createOriginalRecognition(now=Date.now) {
+  let ratings = bundledRatings;
+  function augment(id: string): RecognitionCard | null {
+    if (!id) return null;
+    const name = chineseName('augments', id);
+    return { id, name: name === '名称待更新' ? '未识别海克斯' : name, known: name !== '名称待更新', rating: ratings.get(id) };
+  }
   let view = empty();
   let roster: RosterEntry[] | null = null;
   let players: PlayerInfo[] | null = null;
@@ -139,6 +142,11 @@ export function createOriginalRecognition(now=Date.now) {
       calibration=result.calibration;scoreboard=result.players;scoreboardAt=now();revision++;return null;
     },
     view: () => structuredClone(view),
+    setAugmentTiers(augments: readonly RatedAugment[]) {
+      ratings = new Map(augments.map(card => [card.id, card.rating]));
+      view = { ...view, ...augmentChoices(view.augments.map(card => augment(card?.id ?? ''))),
+        pickedAugment: augment(view.pickedAugment?.id ?? '') };
+    },
     tracker: (): { revision: number; snapshot: RosterSnapshot | null } => {const snapshot=roster?.length ? buildSnapshot(roster, livePlayers()) : null;return {revision,snapshot};},
     reset() { view = empty(); roster = null; players = null; board = null; bench = null;scoreboard=null;calibration=null;scoreboardAt=0;opponent='';observed.clear();revision++; },
     /** Invalid packets cannot erase a valid frame. Empty slot packets do clear stale cards. */
@@ -190,7 +198,7 @@ export function createOriginalRecognition(now=Date.now) {
         view = { ...view, shop, shopReady: shop.length === 5 && shop.every(c => c===null || c.known) };
       } else if (event.key === 'tft_augments') {
         const augments = [event.data.augment_1, event.data.augment_2, event.data.augment_3].map(c => augment(c?.name ?? ''));
-        view = { ...view, augments, augmentsReady: augments.every(c => !!c?.known && !!c.rating) };
+        view = { ...view, ...augmentChoices(augments) };
       } else if (event.key === 'tft_picked_augment') {
         view = { ...view, pickedAugment: augment(event.data),pickedAugments:event.all??[...new Set([...(view.pickedAugments??[]),event.data].filter(Boolean))],pickedAugmentsComplete:event.all!==undefined, augments: [], augmentsReady: false };
       }

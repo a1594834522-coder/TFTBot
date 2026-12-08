@@ -1,4 +1,5 @@
 import { defineConfig } from 'vitest/config';
+import { normalizePath } from 'vite';
 import vue from '@vitejs/plugin-vue';
 import { resolve } from 'node:path';
 
@@ -32,8 +33,10 @@ export default defineConfig({
   },
   test: {
     environment: 'node',
-    // 交互测试编译客户端 render，其余测试保留 SSR 编译路径。
-    testTransformMode: { web: ['**/boot-integration.test.ts', '**/current-season.test.ts'] },
+    // Use absolute paths so these client-render tests also match inside dot directories.
+    testTransformMode: {
+      web: ['boot-integration.test.ts', 'current-season.test.ts'].map(file => normalizePath(resolve(__dirname, 'tests', file))),
+    },
     include: ['tests/**/*.test.ts'],
     // 单文件超时（数据层会解析 543KB JSON）
     testTimeout: 10000,

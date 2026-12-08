@@ -22,10 +22,10 @@ it('局内记牌可直接查全赛季英雄，提示差一张升星并合计其�
   expect(view.rows).toHaveLength(shopCatalog.length);
   expect(view.focus.map(card=>card.id)).toEqual(['DA_Sona19',id]);
   expect(view.rows.find(card=>card.id===id)).toMatchObject({
-    own:2,remaining:20,holders:[{name:'本方',copies:2},{name:'对手',copies:3}],
+    own:2,others:3,taken:5,holders:[{name:'本方',copies:2},{name:'对手',copies:3}],
   });
   expect(liveTracker(s,[],s.lastFrameAt!+16000).rows.find(card=>card.id===id)).toMatchObject({
-    own:0,holders:[],remaining:undefined,
+    own:0,holders:[],taken:undefined,
   });
 });
 it('记牌按他人持牌占牌池比例标色：不足 1/3 绿、1/3 橙、2/3 红（向下取整），数据不全不标',()=>{
@@ -42,6 +42,18 @@ it('记牌按他人持牌占牌池比例标色：不足 1/3 绿、1/3 橙、2/3 
   s.tracker!.snapshot=lobby([],[{name:id,level:3}]);expect(row()).toMatchObject({others:9,contest:'contested'});
   s.tracker!.snapshot=lobby([],[{name:id,level:3},{name:id,level:3}]);expect(row()).toMatchObject({others:18,contest:'heavy'});
   expect(liveTracker(s,[],s.lastFrameAt!+16000).rows.find(card=>card.id===id)?.contest).toBeNull();
+});
+
+it('持牌不全时只计已见棋子，独立全场快照到达后改用其副本数',()=>{
+  const s=status(),now=s.lastFrameAt!,id='DA_Annie19';
+  s.tracker!.snapshot!.players[0].coverage='partial';
+  const partial=liveTracker(s,[],now);
+  expect(partial).toMatchObject({complete:false,hasHoldings:true});
+  expect(partial.rows.find(card=>card.id===id)?.taken).toBe(3);
+  s.cards.poolHoldings={at:now,units:[{name:id,level:3}]};
+  const complete=liveTracker(s,[],now);
+  expect(complete).toMatchObject({complete:true,hasHoldings:true});
+  expect(complete.rows.find(card=>card.id===id)?.taken).toBe(9);
 });
 it('采集组件启动失败时保留主进程错误，即使独立记牌通道仍为停止状态',()=>{
   const s=status();

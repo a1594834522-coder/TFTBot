@@ -130,7 +130,7 @@ const readme = `tftbot ${version}
   源码项目：Vue3 + TypeScript，含单元、SSR 与窗口交互回归
   构建：npm run build（产出 core / ui / boot 三颗 chunk）
   数据：修改源码项目 data/*.json 后重新构建（JSON 已编译进 bundle）
-  回归：node scripts/shadow.mjs <录像.jsonl> --golden <基准.json>
+  回归：node docs/research/tools/shadow.mjs <录像.jsonl> --golden <基准.json>
 `;
 
 const buildInfo = {

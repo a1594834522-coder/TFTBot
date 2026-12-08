@@ -3,7 +3,7 @@ import {loadBattleModel,modelBoardGaps} from '../decision/battle-model';
 import {encodeBattleBoard} from '../game/battle-model-encoding';
 import {aggregateBattleForecast,emptyBattleForecast,type BattleRequest} from '../game/battle-forecast';
 
-/** Single-fight forecast only. Cross-comp decision search is archived (archive/decision-assist). */
+/** Single-fight forecast only. Cross-comp decision search is archived (docs/archive/decision-assist). */
 type Work={id:number;request:BattleRequest|null};
 let runtime:Awaited<ReturnType<typeof loadBattleModel>>|null=null,loadError:string|null=null;
 let pending:Work|null=null,latest:Work|null=null,running=false;

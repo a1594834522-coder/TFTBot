@@ -6,8 +6,8 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 TFTBot 是 TypeScript + Vue 3 写的 Windows 云顶之弈（TFT）桌面助手，Electron 独立运行。阵容、海克斯评级和胜率模型都来自 MetaTFT（官网 / Blitz 阵容已删除），只支持最新赛季（当前 S19，同一时间只保留一个赛季），所有显示名称用中文。仓库里有两代代码：
 
-- **当前产品：独立局内版**，代码在 `src/desktop/`、`src/recognition/`、`src/decision/`、`src/game/`，用 `npm start` / `npm run build:desktop` 构建。
-- **旧版：宿主扩展版**，代码在 `src/core/`、`src/app/`、`src/boot/`、`src/windows/`、`src/ui/`，用 `npm run build`（core/ui/boot 三个 chunk）和 `demo*` 构建。README 里的“架构 / 命令接口 / 二次开发”和 `docs/IPC-COMMANDS.md`、`docs/BUILD-VARIANTS.md` 讲的都是这一代。`src/game/` 和 `src/core/` 的一部分（`events.ts`、`metatft.ts`）两代共用。
+- **当前产品：独立局内版**，代码在 `src/desktop/`、`src/recognition/`、`src/decision/`、`src/game/`。运行 `启动TFTBot.cmd` 启动，用 `npm run build:desktop` 单独构建。
+- **旧版：宿主扩展版**，代码在 `src/core/`、`src/app/`、`src/boot/`、`src/windows/`、`src/ui/`，用 `npm run build`（core/ui/boot 三个 chunk）和 `demo*` 构建。旧版文档在 `docs/legacy/`。`src/game/` 和 `src/core/` 的一部分（`events.ts`、`metatft.ts`）两代共用。
 
 ## 常用命令
 
@@ -18,7 +18,7 @@ npx vitest run tests/cardTracker.test.ts        # 单个文件
 npx vitest run tests/cardTracker.test.ts -t "池子耗尽边界"   # 按 describe/it 名称过滤
 npm run typecheck         # vue-tsc --noEmit
 npm run build:desktop     # 先校验数据，再构建 renderer（vite）和主进程/worker（esbuild）
-npm start                 # build:desktop 后启动 electron .
+npm start                 # 调用 Windows 启动脚本
 npm run test:desktop      # 真实 Electron 窗口冒烟（--smoke），需要先 build:desktop
 npm run test:combat:worker               # 战斗模型 worker 冒烟，需要先 build:desktop
 npm run test:recognition:native          # 原生采集链路，需要本机 E:/amumu
@@ -27,7 +27,7 @@ node scripts/season-sync.mjs  # 换赛季：整体重建 data/（目录、名称
 npm run metatft:sync      # 更新 MetaTFT 阵容 / 前期快照（需先 npx vite build），见 docs/DATA-SOURCES.md
 ```
 
-`scripts/audit-live-log.mjs`、`audit-opponent-signals.mjs` 分析开发记录版的实局日志。
+`docs/research/tools/` 包含开发记录、日志审计和回放工具。
 
 ## 桌面版架构
 
@@ -47,7 +47,7 @@ npm run metatft:sync      # 更新 MetaTFT 阵容 / 前期快照（需先 npx vi
 | 窗口 | URL | 组件 |
 | --- | --- | --- |
 | 局内记牌器（Ctrl+Alt+T 展开，Ctrl+Shift+F8 控制显示） | `#live-tracker` | `LiveTrackerApp.vue` |
-| 贴合游戏窗口的对手胜率层 | `#live-battle` | `LiveBattleApp.vue` |
+| 贴合游戏窗口的对手胜率和海克斯评级 | `#live-battle` | `LiveBattleApp.vue` |
 | 旧版冒烟测试窗口 | `tftbot://app/index.html`、`#overlay`、`#augment-overlay` | `DesktopApp.vue`、`OverlayApp.vue`、`AugmentOverlayApp.vue` |
 
 `#overlay-design` 是浮窗设计预览页。页面通过自定义协议 `tftbot://app/` 加载，权限请求一律拒绝。
@@ -71,14 +71,14 @@ npm run metatft:sync      # 更新 MetaTFT 阵容 / 前期快照（需先 npx vi
 
 ## 产品边界（改动前必须了解）
 
-- **智能建议已移除。** 2026-10-21 暂停，2026-12-04 从代码树删除：阵容推荐、早期留牌、自动过渡、`direction-*`、`strategic-*`、`search-holds` 等。恢复点见 `archive/decision-assist/README.md`。**没有重新讨论之前，不要恢复任何跨阵容的自动决策。**
+- **智能建议已移除。** 2026-10-21 暂停，2026-12-04 从代码树删除：阵容推荐、早期留牌、自动过渡、`direction-*`、`strategic-*`、`search-holds` 等。恢复点见 `docs/archive/decision-assist/README.md`。**没有重新讨论之前，不要恢复任何跨阵容的自动决策。**
 - 局内版启动后驻留托盘。记牌器支持按费用查牌和置顶单个棋子，胜率按对手头像显示。
 - 程序不执行任何游戏操作（买牌、刷新、装备、摆位）。
 - 发布说明和文档要把“工程验证”和“实战/排位收益”分开写，不能宣称能上分。
 
 ## 数据（`data/`）
 
-- JSON 在构建时通过 `import` 编译进 bundle，运行时不依赖在线统计接口。改了 JSON 需要重新构建。
+- JSON 在构建时通过 `import` 编译进 bundle。局内海克斯评级在启动时及之后每小时尝试后台刷新，离线回退到已有的当前赛季快照。改了内置 JSON 需要重新构建。
 - 换赛季只需要“切一下”：`node scripts/season-sync.mjs` 从 MetaTFT 定义表、中文表、模型和 CommunityDragon 商店掉率表重建 `tft-sets`、名称表、`current-shop-mechanics`（牌池、档位、ID 别名）、`current-non-pool-units`、`battle-unit-policy`、`metatft-model/*`；然后 `npx vite build && npm run metatft:sync -- --decision` 拉阵容和前期棋盘。不要写赛季判断或兼容旧赛季的代码。
 - `build:desktop` 会先跑 `scripts/verify-current-data.mjs`：只允许当前赛季、显示名称不能缺失或是原始 ID、阵容引用的英雄和装备必须存在、各文件赛季一致。`battle-model.ts` 还会校验 `battle-unit-policy.json` 里记录的 lookups SHA-256，所以模型文件和策略文件要一起由 `season-sync` 生成。
 - 英雄规范 ID 用 MetaTFT `apiName`（`DA_` 开头时），原生事件里的其它写法（`assetNames`、`TFT19_*` 形态）通过 `current-shop-mechanics.json` 的 `aliases` 归一。
@@ -88,7 +88,7 @@ npm run metatft:sync      # 更新 MetaTFT 阵容 / 前期快照（需先 npx vi
 
 - 原生采集依赖本机 `E:/amumu`（`resources/apps/amumu.bin` 等原版组件）。仓库不分发这些二进制。打包和原生测试只能在 Windows x64 上跑。macOS 上可以跑 vitest、typecheck 和构建。
 - 主进程启动参数：`--dev-monitor`（开发记录版，详细日志）；`--smoke`、`--headless`、`--live-hud-smoke`、`--native-smoke`、`--provider-smoke`（冒烟测试）。
-- 开发记录版：`启动开发记录版.cmd` 调用 `scripts/start-development.ps1`，先构建，再关掉本项目的旧实例，然后以 `--dev-monitor` 启动。日志写到 `dist/live-monitor/dev-<时间>/`，可以用 `scripts/replay-live-trace.mjs`、`audit-live-log.mjs` 分析。详见 `docs/DEVELOPMENT-LOGGING.md`。
+- 开发记录版：`docs/research/tools/start-development.ps1` 先构建，再关掉本项目的旧实例，然后以 `--dev-monitor` 启动。日志写到 `dist/live-monitor/dev-<时间>/`。启动与分析命令见 `docs/research/DEVELOPMENT-LOGGING.md`。
 - 相关环境变量：`TFTBOT_MONITOR_DIR`、`TFTBOT_SMOKE_DIR`、`TFTBOT_SMOKE_EXE`（对打包后的 exe 跑冒烟）、`TFTBOT_TEST_CHANNEL`。
 
 ## 测试
@@ -102,5 +102,5 @@ npm run metatft:sync      # 更新 MetaTFT 阵容 / 前期快照（需先 npx vi
 - 路径别名 `@/*` → `src/*`。
 - 代码风格紧凑，不少文件几乎不留空格和换行。改动时沿用所在文件的风格。桌面版代码（`desktop/`、`decision/`、`recognition/`）的注释用英文，旧版代码多用中文注释。界面文字和面向用户的错误信息一律用中文。
 - 提交信息用 Conventional Commits 前缀（`feat:` / `fix:` / `perf:` / `docs:` / `style:`），描述用英文。
-- 发版时一起改：`package.json` 和 `package-lock.json` 的版本号、新增 `docs/RELEASE-x.y.z.md`、README 顶部的版本段落，有需要时再补对应的专题文档。
-- `docs/DECISION-WORK-LOG.md` 是内部记录，已在 gitignore 中，不要提交。`dist/`、`desktop-release/` 是构建产物。
+- 发版时一起改：`package.json` 和 `package-lock.json` 的版本号、新增 `docs/releases/RELEASE-x.y.z.md`，有需要时再补对应的专题文档。
+- `docs/research/DECISION-WORK-LOG.md` 是内部记录，已在 gitignore 中，不要提交。`dist/`、`desktop-release/` 是构建产物。

@@ -2,12 +2,12 @@
 import {computed} from 'vue';
 import type {ReaderStatus} from '../recognition/status';
 import {shopOverlayLayout} from '../game/shop-overlay-layout';
-const props=defineProps<{status:ReaderStatus|null;width:number;height:number;highlightedSlots:number[];embedded?:boolean}>();
-const layout=computed(()=>shopOverlayLayout(props.width,props.height));
+const props=defineProps<{status:ReaderStatus|null;shop?:{width:number;height:number;highlightedSlots:number[]};embedded?:boolean}>();
+const layout=computed(()=>props.shop?shopOverlayLayout(props.shop.width,props.shop.height):undefined);
 </script>
 <template><div class="augment-game-layer" :style="embedded?{position:'absolute',width:'100%',height:'100%'}:undefined" data-augment-game-layer>
   <div class="augment-under-cards"><div v-for="n in 3" :key="n" class="augment-anchor"><div v-if="status?.cards.augments[n-1]" class="augment-rating-badge" :data-anchored-rating="status.cards.augments[n-1]!.id"><b>{{ status.cards.augments[n-1]!.rating??'?' }}</b><span>MetaTFT</span></div></div></div>
-  <div v-if="status?.cards.shopVisible!==false" class="shop-target-outlines" :style="layout"><div v-for="n in 5" :key="n" :class="{highlight:highlightedSlots.includes(n-1)}" :data-shop-highlight="highlightedSlots.includes(n-1)?n:undefined"/></div>
+  <div v-if="shop && status?.cards.shopVisible!==false" class="shop-target-outlines" :style="layout"><div v-for="n in 5" :key="n" :class="{highlight:shop.highlightedSlots.includes(n-1)}" :data-shop-highlight="shop.highlightedSlots.includes(n-1)?n:undefined"/></div>
   <small v-if="status?.testMode" class="augment-test-label">示例叠加 · 非真实对局</small>
 </div></template>
 <style scoped>

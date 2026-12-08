@@ -13,7 +13,7 @@
 | `metatft-comps.json` | MetaTFT 阵容快照 | `game/metatft-comps.ts` |
 | `metatft-early.json` | 前期棋盘聚类（按阶段） | `game/metatft-early.ts` |
 
-这些 JSON 数据在构建期通过 `static import` 编译进 bundle，运行时不需要在线统计接口。部分图片 URL 仍为远程地址；修改 JSON 后需要重新构建。
+这些 JSON 数据在构建时编译进应用。局内海克斯评级会在后台尝试刷新，离线时使用当前赛季的本地快照。部分图片使用远程地址。修改内置 JSON 后需要重新构建。
 
 ## 阵容
 

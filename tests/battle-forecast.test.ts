@@ -19,7 +19,7 @@ describe('weighted next-opponent evidence',()=>{
     const own=request.local.units.map(u=>u.id);
     expect(own).toContain('DA_Taric19');expect(own).not.toContain('DA_Jax19');
     const first=request.targets.find(t=>t.id==='玩家0#测试')!;
-    expect(first.board?.units.filter(u=>u.id==='DA_Gnar19')).toHaveLength(1);
+    expect(first.board).toBeNull();
     expect(first.gaps).toContain('装备未齐');expect(first.gaps).toContain('海克斯未齐');
   });
   it('does not infer naked equipment from missing fields; preserves observed personal equipment',()=>{
@@ -38,7 +38,21 @@ describe('weighted next-opponent evidence',()=>{
     expect(r.acceptScoreboard(changed)).toBeNull();
     const target=battleRequest(status(r),1000)!.targets.find(t=>t.id==='玩家0#测试')!;
     expect(target.gaps).toContain('装备未齐');
-    expect(target.board?.units.some(u=>u.items.includes('DA_InfinityEdge'))).toBe(false);
+    expect(target.board).toBeNull();
+  });
+  it('excludes one-sided augment bonuses and withholds predictions when a side lacks equipment',()=>{
+    const r=reader();
+    r.accept(packet('tft_picked_augment',{slot_1:{name:'DA_CursedCrown'}}));
+    r.accept(packet('tft_opp','玩家0#测试'));
+    const cells={cell_1:{name:'DA_Gnar19',level:1,item_1:'DA_InfinityEdge',item_2:'',item_3:''},cell_2:{name:'DA_Taric19',level:1,item_1:'',item_2:'',item_3:''}};
+    r.accept(packet('tft_board_opponent',cells));
+    const s=status(r),request=battleRequest(s,1000)!;
+    expect(request.local.augments).toEqual([]);
+    expect(request.targets.find(t=>t.id==='玩家0#测试')?.board?.augments).toEqual([]);
+    expect(request.targets.filter(t=>t.board)).toHaveLength(1);
+    s.cards.battleBoards!.local!.units=s.cards.battleBoards!.local!.units.map(({name,level})=>({name,level}));
+    const incomplete=battleRequest(s,1000)!;
+    expect(incomplete.targets).toEqual(expect.arrayContaining([expect.objectContaining({id:'玩家0#测试',board:null,gaps:expect.arrayContaining(['本方装备未齐'])})]));
   });
   it('retains missing probability mass and never replaces weighted mean with mean of covered opponents',()=>{
     const b={units:[],augments:[]};

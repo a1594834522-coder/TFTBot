@@ -48,7 +48,7 @@
 分析命令：
 
 ```powershell
-node scripts/audit-opponent-signals.mjs
+node docs/research/tools/audit-opponent-signals.mjs
 ```
 
 报告写入 `dist/opponent-signals/report.json`。所有实战日志留在本机，不推送 GitHub。

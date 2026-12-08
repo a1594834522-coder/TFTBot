@@ -18,6 +18,7 @@ export interface DesktopBridge {
   battleSnapshot():Promise<BattleForecast>;
   onBattle(handler:(forecast:BattleForecast)=>void):()=>void;
   liveTracker(action: 'snapshot' | 'collapse'): Promise<boolean>;
+  resizeLiveTracker(height: number): Promise<void>;
   onLiveTracker(handler: (expanded: boolean) => void): () => void;
   overlay(action: 'show' | 'hide' | 'lock' | 'unlock' | 'collapse' | 'expand' | 'snapshot'): Promise<{ visible: boolean; locked: boolean; collapsed: boolean }>;
   onOverlay(handler: (state: { visible: boolean; locked: boolean; collapsed: boolean }) => void): () => void;

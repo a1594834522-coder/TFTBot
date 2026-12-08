@@ -15,6 +15,7 @@ const bridge: DesktopBridge = {
   readerSnapshot: () => ipcRenderer.invoke('desktop:reader:snapshot'),
   battleSnapshot:()=>ipcRenderer.invoke('desktop:battle:snapshot'),
   liveTracker: action => ipcRenderer.invoke('desktop:live-tracker',action),
+  resizeLiveTracker: height => ipcRenderer.invoke('desktop:live-tracker:resize', height),
   onLiveTracker(handler) {
     const listener = (_event: Electron.IpcRendererEvent, expanded: boolean) => handler(expanded);
     ipcRenderer.on('desktop:live-tracker:update', listener);

@@ -6,7 +6,7 @@
   "main": "dist/desktop/main.cjs",
   "description": "TFT 对局信息面板：事件驱动的悬浮窗、记牌器、三星预警与阵容推荐",
   "scripts": {
-    "start": "npm run build:desktop && electron .",
+    "start": "启动TFTBot.cmd",
     "build:desktop": "node scripts/build-desktop.mjs",
     "test:desktop": "node scripts/smoke-desktop.mjs",
     "test:recognition:native": "node scripts/test-native-recognition.mjs",

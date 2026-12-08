@@ -16,11 +16,11 @@
 
 - 记牌器和刷牌预算按商店档位计算：7 费英雄用 5 费档位概率，档位剩余数包含 5 费和 7 费。费用筛选增加 7 费。
 - S19 没有仙灵：去掉仙灵评级叠加、商店第五格仙灵识别和“4–5 英雄格”范围估算，刷牌预算固定按 5 个英雄格计算。
-- 已暂停的智能建议（阵容推荐、早期留牌、自动过渡、方向 / 策略比较、搜牌留牌等）从当前代码树删除，恢复点见 `archive/decision-assist/README.md`。计算进程只做单场胜率预测。
+- 已暂停的智能建议（阵容推荐、早期留牌、自动过渡、方向 / 策略比较、搜牌留牌等）从当前代码树删除，恢复点见 [智能建议归档](../archive/decision-assist/README.md)。计算进程只做单场胜率预测。
 
 ## 换赛季流程
 
-新增 `scripts/season-sync.mjs`，替换原来的 `current-season-data.mjs`、`chinese-names.mjs`、`build-battle-unit-policy.mjs`，一次重建全部赛季数据；`metatft-sync.mjs` 同步阵容时直接换成中文名。详见 [数据源](DATA-SOURCES.md)。
+新增 `scripts/season-sync.mjs`，替换原来的 `current-season-data.mjs`、`chinese-names.mjs`、`build-battle-unit-policy.mjs`，一次重建全部赛季数据；`metatft-sync.mjs` 同步阵容时直接换成中文名。详见 [数据源](../DATA-SOURCES.md)。
 
 ## 验证
 

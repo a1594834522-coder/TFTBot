@@ -1,6 +1,6 @@
 ﻿param([switch]$SkipBuild,[string]$AmumuResources,[switch]$ClientStatsOnly)
 $ErrorActionPreference='Stop'
-$projectRoot=(Resolve-Path -LiteralPath (Join-Path $PSScriptRoot '..')).Path
+$projectRoot=(Resolve-Path -LiteralPath (Join-Path $PSScriptRoot '..\..\..')).Path
 Set-Location -LiteralPath $projectRoot
 $runtime=Join-Path $projectRoot 'node_modules\electron\dist\electron.exe'
 $mainFile=Join-Path $projectRoot 'dist\desktop\main.cjs'

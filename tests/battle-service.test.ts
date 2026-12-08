@@ -30,6 +30,19 @@ describe('latest-state forecast service',()=>{
     expect(worker.postMessage).toHaveBeenCalledTimes(2);
     service.dispose();
   });
+  it('dispatches the equipped frame immediately when it arrives after combat starts',()=>{
+    const service=createBattleService(()=>{});
+    service.update({...status('3-1'),matchId:'game'});
+    vi.advanceTimersByTime(120);
+    const child=state.children[0],start=Date.now();
+    service.update({...status('3-2'),matchId:'game',fight:{active:true,at:start}});
+    expect(child.postMessage).toHaveBeenCalledTimes(1);
+    service.update({...status('3-2'),matchId:'game',fight:{active:true,at:start},clientBattle:{at:Date.now(),boards:{}}});
+    vi.advanceTimersByTime(120);
+    expect(work(child).request.round).toBe('3-2');
+    expect(child.postMessage).toHaveBeenCalledTimes(2);
+    service.dispose();
+  });
   it('correlates stale and current results with their own dispatch clocks without allowing diagnostic failures to alter scheduling',()=>{
     const events:Record<string,unknown>[]=[],service=createBattleService(()=>{},e=>{events.push(e);});
     service.update(status('3-1'));vi.advanceTimersByTime(120);const child=state.children[0],first=work(child);

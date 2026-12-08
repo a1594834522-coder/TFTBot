@@ -5,6 +5,7 @@ import { StringDecoder } from 'node:string_decoder';
 import { z } from 'zod';
 import { buildSnapshot } from '../game/roster';
 import { freshReader } from '../game/shop-availability';
+import { clientBattleMaxAge, freshClientBattle } from '../game/battle-forecast';
 import type { ReaderStatus } from '../recognition/status';
 
 const unit = z.object({
@@ -46,6 +47,7 @@ export function readClientBoard(value: unknown, log: string | ClientLogIdentity,
   return {
     transport:'client-stats', matchId:game, phase:'receiving', message:'客户端场上快照 · 备战席待同步',
     testMode:false, frames, lastFrameAt:at, tracker:{revision:frames,snapshot:buildSnapshot(players,players)},
+    clientBattle:{at,boards:Object.fromEntries(players.map(p=>[`${p.summoner}#${p.tag_line}`,p.champions]))},
     cards:{shop:[],augments:[],pickedAugment:null,shopReady:false,augmentsReady:false,round:null},
   };
 }
@@ -57,6 +59,14 @@ export function combineClientBoard(frame:ReaderStatus,native:ReaderStatus):Reade
   if(frame.matchId && native.matchId && frame.matchId!==native.matchId)return fallback;
   const lobby=frame.tracker?.snapshot?.players;
   const other=native.tracker?.snapshot?.players;
+  const clientLocal=lobby?.find(player=>player.isLocal);
+  const nativeLocal=other?.find(player=>player.isLocal);
+  const nativeFresh=freshReader(native);
+  // Client statistics supply board positions. The live offer is a separate native event.
+  if(nativeFresh && (!clientLocal || !nativeLocal || clientLocal.name===nativeLocal.name)){
+    const {augments,augmentsReady,round}=native.cards;
+    fallback.cards={...frame.cards,augments,augmentsReady,round};
+  }
   const board=native.cards.scoreboardPlayers;
   // A restart during a match misses tft_roster, so the native frame has no
   // identities. Client stats lists players in scoreboard-index order; merge the
@@ -66,13 +76,13 @@ export function combineClientBoard(frame:ReaderStatus,native:ReaderStatus):Reade
     const players=lobby.map((p,i)=>({summoner:p.summoner,tag_line:p.tagLine,health:p.health,is_locale:!!p.isLocal,index:i,coverage:'full' as const,champions:board[i].champions}));
     return {...fallback,phase:'receiving',message:'客户端身份 · 全场棋盘与备战席',lastFrameAt:native.scoreboard?.lastFrameAt??fallback.lastFrameAt,scoreboard:native.scoreboard,tracker:{revision:(native.tracker?.revision??0)+(frame.tracker?.revision??0),snapshot:buildSnapshot(players,players)}};
   }
-  if(!lobby || !other || !freshReader(native) || other.length!==lobby.length)return fallback;
+  if(!lobby || !other || !nativeFresh || other.length!==lobby.length)return fallback;
   const byName=new Map(other.map(p=>[p.name,p]));
   if(byName.size!==lobby.length || !lobby.every(p=>byName.has(p.name)))return fallback;
   const complete=other.filter(p=>p.coverage==='full' && p.placements &&
     p.placements.every(u=>u.area==='board'||u.area==='bench'||Number.isInteger(u.position)));
   if(!complete.length)return fallback;
-  if(lobby.every(p=>p.health<=0||complete.some(v=>v.name===p.name)))return native;
+  if(lobby.every(p=>p.health<=0||complete.some(v=>v.name===p.name)))return {...native,clientBattle:frame.clientBattle};
   const full=new Map(complete.map(p=>[p.name,p]));
   const players=lobby.map(p=>({
     summoner:p.summoner,tag_line:p.tagLine,health:p.health,is_locale:!!p.isLocal,
@@ -109,18 +119,25 @@ export function createClientBoardReader(directory:string, changed:()=>void) {
   }
   async function pollPhase(){
     if(closed||phaseBusy||!frame)return;
+    const current=frame;
     phaseBusy=true;
     try{
       const log=await fs.open(gameLog,'r');
       try{
         const {size}=await log.stat();
         if(size===logSize)return;
-        if(size<logSize)fight=undefined;
+        const rotated=size<logSize;
         const start=Math.max(0,size-65536);
         const bytes=Buffer.alloc(size-start);
         const read=await log.read(bytes,0,bytes.length,start);
+        if(closed||frame?.matchId!==current.matchId)return;
+        const text=bytes.subarray(0,read.bytesRead).toString('utf8');
+        const matchId=clientLogIdentity(text).game;
+        if(rotated || matchId && matchId!==current.matchId){
+          frame=null;lastWrite=0;fight=undefined;logSize=-1;changed();return;
+        }
         logSize=size;
-        const next=clientFightPhase(bytes.subarray(0,read.bytesRead).toString('utf8'));
+        const next=clientFightPhase(text);
         if(!closed && next && next.at!==fight?.at){fight=next;changed();}
       }finally{await log.close();}
     }catch{/* The client rotates the log between sessions. */}
@@ -139,7 +156,7 @@ export function createClientBoardReader(directory:string, changed:()=>void) {
     busy=true;
     try {
       const stat=await fs.stat(file);
-      if(stat.mtimeMs===lastWrite || stat.size>1024*1024 || Date.now()-stat.mtimeMs>90000)return;
+      if(stat.mtimeMs===lastWrite || stat.size>1024*1024 || Date.now()-stat.mtimeMs>clientBattleMaxAge)return;
       const [json,log]=await Promise.all([fs.readFile(file,'utf8'),scanIdentity()]);
       const next=readClientBoard(JSON.parse(json),log,stat.mtimeMs,frames+1);
       if(closed)return;
@@ -150,12 +167,20 @@ export function createClientBoardReader(directory:string, changed:()=>void) {
     }catch{/* The client may be replacing either file. Retry on the next poll. */}
     finally{busy=false;}
   }
-  const timer=setInterval(()=>{void poll();void pollPhase();},1000);
+  const timer=setInterval(()=>{void poll();void pollPhase();},250);
+  void poll();
   return {
     apply(native:ReaderStatus):ReaderStatus {
-      if(native.testMode || native.phase==='stopped' || !frame || !freshReader(frame))return native;
-      const combined=combineClientBoard(frame,native);
-      return {...combined,matchId:frame.matchId,fight:fight && Date.now()-fight.at<120000 ? fight : undefined};
+      if(native.testMode || native.phase==='stopped' || !frame)return native;
+      const now=Date.now(),activeFight=fight && now-fight.at<120000 ? fight : undefined;
+      if(freshReader(frame,now))return {...combineClientBoard(frame,native),matchId:frame.matchId,fight:activeFight};
+      // Past the tracker window, retain only equipment from the confirmed lobby.
+      const current=native.tracker?.snapshot?.players;
+      const previous=frame.tracker?.snapshot?.players;
+      if(!freshClientBattle(frame.clientBattle,now) || !current || !previous || current.length!==previous.length
+        || (native.matchId && native.matchId!==frame.matchId)
+        || !current.every(p=>previous.some(q=>q.name===p.name && !!q.isLocal===!!p.isLocal)))return native;
+      return {...native,clientBattle:frame.clientBattle,matchId:frame.matchId,fight:activeFight};
     },
     dispose(){closed=true;watcher?.close();clearInterval(timer);},
   };

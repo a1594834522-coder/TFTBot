@@ -2,7 +2,24 @@ import { app, BrowserWindow, globalShortcut, Menu, nativeImage, Tray, type Recta
 import path from 'node:path';
 import { trackerShortcut } from './hud-hotkeys';
 
-export function createLiveHud(reconnect: () => void, smoke = false, headless = false, onExpanded?: (value: boolean) => void) {
+export function createLiveHud(reconnect: () => void, smoke = false, headless = false, onExpanded?: (value: boolean) => void,
+  onDiagnostic?: (event: string, data: Record<string, unknown>) => void) {
+  let disposed = false;
+  /** A crashed or failed HUD renderer would otherwise stay blank over the game until restart. */
+  function recover(window: BrowserWindow, url: string, name: string) {
+    let failures = 0, retry: ReturnType<typeof setTimeout> | null = null, stable: ReturnType<typeof setTimeout> | null = null;
+    const reload = (reason: string, detail: Record<string, unknown>) => {
+      onDiagnostic?.('hud-renderer-recover', { window: name, reason, failures, ...detail });
+      if (disposed || window.isDestroyed() || retry || failures >= 5) return;
+      const delay = [500, 2000, 5000, 15000, 30000][failures++];
+      retry = setTimeout(() => { retry = null; if (!disposed && !window.isDestroyed()) void window.loadURL(url).catch(() => {}); }, delay);
+    };
+    window.webContents.on('render-process-gone', (_event, details) => { console.error(`[${name}] renderer stopped:`, details.reason); if (details.reason !== 'clean-exit') reload('render-process-gone', { ...details }); });
+    window.webContents.on('did-fail-load', (_event, code, description, _url, mainFrame) => { if (mainFrame && code !== -3) reload('did-fail-load', { code, description }); });
+    window.webContents.on('did-finish-load', () => { if (stable) clearTimeout(stable); stable = setTimeout(() => { failures = 0; }, 60000); });
+    window.on('unresponsive', () => onDiagnostic?.('hud-unresponsive', { window: name }));
+    window.webContents.on('console-message', details => { if (details.level === 'error') { console.error(`[${name}]`, details.message); onDiagnostic?.('hud-console-error', { window: name, message: details.message.slice(0, 2000), source: details.sourceId, line: details.lineNumber }); } });
+  }
   function layer(title: string) {
     const window = new BrowserWindow({
       title, width: 480, height: 42, frame: false, transparent: true, backgroundColor: '#00000000',
@@ -23,6 +40,9 @@ export function createLiveHud(reconnect: () => void, smoke = false, headless = f
   }
   const tracker = layer('TFTBot · 局内记牌器');
   const battle = layer('TFTBot · 对手胜率');
+  const trackerUrl = 'tftbot://app/index.html#live-tracker', battleUrl = 'tftbot://app/index.html#live-battle';
+  recover(tracker, trackerUrl, 'live-tracker');
+  recover(battle, battleUrl, 'live-battle');
   let expanded = true;
   tracker.setIgnoreMouseEvents(false);
   let enabled = true;
@@ -43,8 +63,7 @@ export function createLiveHud(reconnect: () => void, smoke = false, headless = f
   }
   function layout() {
     if (!activeBounds || !enabled) {
-      tracker.hide();
-      battle.hide();
+      for (const window of [tracker, battle]) if (!window.isDestroyed() && window.isVisible()) window.hide();
       return;
     }
     const bounds = activeBounds;
@@ -62,7 +81,7 @@ export function createLiveHud(reconnect: () => void, smoke = false, headless = f
     onExpanded?.(value);
     layout();
   }
-  let tray: Tray | undefined;
+  let tray: Tray | undefined, tooltip = '';
   const shortcuts: string[] = [];
   if (!smoke) {
     const bitmap = Buffer.alloc(16 * 16 * 4);
@@ -92,8 +111,8 @@ export function createLiveHud(reconnect: () => void, smoke = false, headless = f
     });
   }
   const ready = Promise.all([
-    tracker.loadURL('tftbot://app/index.html#live-tracker'),
-    battle.loadURL('tftbot://app/index.html#live-battle'),
+    tracker.loadURL(trackerUrl),
+    battle.loadURL(battleUrl),
   ]);
   return {
     tracker, battle, ready,
@@ -109,9 +128,13 @@ export function createLiveHud(reconnect: () => void, smoke = false, headless = f
       layout();
     },
     collapse() { setExpanded(false); return expanded; },
-    status(message: string) { tray?.setToolTip('TFTBot · ' + message.slice(0, 70)); },
+    status(message: string) {
+      const text = 'TFTBot · ' + message.slice(0, 70);
+      if (text !== tooltip) { tooltip = text; tray?.setToolTip(text); }
+    },
     expanded: () => expanded,
     dispose() {
+      disposed = true;
       for (const shortcut of shortcuts) globalShortcut.unregister(shortcut);
       tray?.destroy();
     },

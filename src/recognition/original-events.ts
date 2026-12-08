@@ -123,7 +123,13 @@ export function createOriginalRecognition(now=Date.now) {
     restoreScoreboardCalibration(value:unknown){const parsed=ScoreboardCalibration.safeParse(value);if(parsed.success)calibration=parsed.data;},
     acceptScoreboard(value:unknown){
       const frame=parseScoreboard(value);
-      if(!frame){if(scoreboard){scoreboard=null;revision++;}return '全场快照格式无效';}
+      if(!frame){
+        // An empty frame means no armies (lobby/end of game) and clears; a malformed one
+        // keeps the last good snapshot, which still expires after 12 s.
+        const players=(value as {players?:unknown}|null)?.players;
+        if(Array.isArray(players)&&!players.length&&scoreboard){scoreboard=null;revision++;}
+        return '全场快照格式无效';
+      }
       view={...view,scoreboardPlayers:frame};
       // A restart during a match misses the one-shot tft_roster event; keep the
       // bench-inclusive frame so the client snapshot can still count it.

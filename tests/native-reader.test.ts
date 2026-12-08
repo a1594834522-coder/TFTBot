@@ -81,6 +81,52 @@ describe('独立原生采集子进程生命周期', () => {
     expect(reader.snapshot().cards.shop).toEqual([]);
     await reader.dispose();
   });
+  it('启动过程中再次重连（stop+start）不会让采集停住', async () => {
+    const reader = createNativeReader(() => {}, { cacheRoot: 'test', testMode: true });
+    const first = reader.start();
+    reader.stop(); const second = reader.start();
+    await Promise.all([first, second]);
+    expect(workers).toHaveLength(1);
+    expect(reader.snapshot().phase).not.toBe('stopped');
+    await reader.dispose();
+  });
+  it('子进程意外退出后按退避自动重启，手动停止后不再重启', async () => {
+    vi.useFakeTimers();
+    try {
+      const reader = createNativeReader(() => {}, { cacheRoot: 'test', testMode: true });
+      await reader.start();
+      workers[0].emit('exit', 1);
+      expect(reader.snapshot().phase).toBe('error');
+      await vi.advanceTimersByTimeAsync(999); expect(workers).toHaveLength(1);
+      await vi.advanceTimersByTimeAsync(1); expect(workers).toHaveLength(2);
+      workers[1].emit('exit', 1);
+      await vi.advanceTimersByTimeAsync(2999); expect(workers).toHaveLength(2);
+      await vi.advanceTimersByTimeAsync(1); expect(workers).toHaveLength(3);
+      workers[2].emit('exit', 1); reader.stop();
+      await vi.advanceTimersByTimeAsync(60000); expect(workers).toHaveLength(3);
+      await reader.dispose();
+    } finally { vi.useRealTimers(); }
+  });
+  it('连续帧合并推送，窗口矩形不变时不推送', async () => {
+    vi.useFakeTimers();
+    try {
+      const pushes: unknown[] = [];
+      const reader = createNativeReader(status => pushes.push(status), { cacheRoot: 'test', testMode: true });
+      await reader.start();
+      const shop = frame('tft_shop', dataset.characters.slice(0, 5).map(c => ({ name: c.character_id })));
+      workers[0].emit('message', shop);
+      const afterFirst = pushes.length;
+      for (let i = 0; i < 10; i++) workers[0].emit('message', shop);
+      expect(pushes.length).toBe(afterFirst);
+      await vi.advanceTimersByTimeAsync(100);
+      expect(pushes.length).toBe(afterFirst + 1);
+      for (let i = 0; i < 3; i++) workers[0].emit('message', { type: 'window-bounds', bounds: { x: 0, y: 0, width: 1920, height: 1080 } });
+      await vi.advanceTimersByTimeAsync(500);
+      expect(pushes.length).toBe(afterFirst + 2);
+      expect(reader.snapshot().frames).toBe(11);
+      await reader.dispose();
+    } finally { vi.useRealTimers(); }
+  });
   it('错误可以重连；断开连接清空旧海克斯和接收时间', async () => {
     const reader = createNativeReader(() => {}, { cacheRoot: 'test', testMode: true });
     await reader.start(); workers[0].emit('message', { type: 'error', message: 'native error' });

@@ -58,6 +58,9 @@ export function startOriginalProvider(native: NativeModule, pluginFile: string, 
         if (game.get(1) !== 5426 || game.get(2) !== 54262) return;
         const pid = Number(game.get(4)), tid = Number(game.get(5));
         if (!(pid > 0 && tid > 0) || pid === activePid) return;
+        // A new game process without a stop event (crash, reconnect) must not reuse
+        // the previous roster or scoreboard calibration.
+        if (activePid) notify('检测到新的云顶进程，已重置对局状态', false, true);
         hooks.stopped?.(); activePid = pid; overlay?.destroy();
         let loadRequested = false;
         overlay = new Rpc(native, `{83F77887-70E7-4AEF-A1C3-01A022AF31EF}_${pid}`, (overlayEvent, payload) => {

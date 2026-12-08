@@ -60,7 +60,7 @@ function syncRows() {
   const next = filtered.value.map(card => {
     const value = displayValue(card);
     const old = previous.get(card.id);
-    return old && old.value === value && old.tracked === card.tracked && old.name === card.name ? old : { ...card, value };
+    return old && old.value === value && old.tracked === card.tracked && old.name === card.name && old.contest === card.contest ? old : { ...card, value };
   });
   if (next.length !== stable.value.length || next.some((row, index) => row !== stable.value[index])) stable.value = next;
 }
@@ -134,7 +134,7 @@ onUnmounted(() => { off.forEach(dispose => dispose()); clearInterval(timer); cle
       <span v-else-if="!expanded && !book.focus.length">{{ trackerShortcut }} 展开</span>
       <div v-if="!expanded" class="quick-list">
         <span v-for="card in book.focus" :key="card.id" :data-tracked-unit="card.id">
-          <img :src="'./champions/'+card.id+'.png'" alt="" /> {{ card.name }} <b>{{ count(card) }}</b>
+          <img :src="'./champions/'+card.id+'.png'" alt="" /> {{ card.name }} <b :class="card.contest && 'contest-' + card.contest">{{ count(card) }}</b>
         </span>
       </div>
       <template v-else>
@@ -149,8 +149,8 @@ onUnmounted(() => { off.forEach(dispose => dispose()); clearInterval(timer); cle
         </button>
       </nav>
       <div class="grid">
-        <button v-for="card in stable" :key="card.id" v-memo="[card.value, card.tracked, card.name, selectedId === card.id, dragId === card.id]" :data-tracker-unit="card.id" class="entry" type="button"
-                draggable="true" :class="{ dragging: dragId === card.id }"
+        <button v-for="card in stable" :key="card.id" v-memo="[card.value, card.tracked, card.name, card.contest, selectedId === card.id, dragId === card.id]" :data-tracker-unit="card.id" class="entry" type="button"
+                draggable="true" :class="[{ dragging: dragId === card.id }, card.contest && 'contest-' + card.contest]" :data-contest="card.contest ?? undefined"
                 @dragstart="dragStart(card.id, $event)" @dragover.prevent @drop.prevent="dropOn(card.id)"
                 :aria-pressed="selectedId === card.id" :title="card.name" @click="selectedId = card.id">
           <img :src="'./champions/'+card.id+'.png'" alt="" />
@@ -162,7 +162,7 @@ onUnmounted(() => { off.forEach(dispose => dispose()); clearInterval(timer); cle
         <div class="detail-heading">
           <strong>{{ selected.name }}</strong>
           <span v-if="book.boardOnly">本方已见 {{ selected.own }} · 全场备战席 {{ book.benches }}/{{ book.alive }}</span>
-          <span v-else>自有 {{ selected.own }} · 池中 {{ selected.remaining ?? '待同步' }}</span>
+          <span v-else>自有 {{ selected.own }} · 他人 {{ book.complete ? selected.others + '/' + selected.pool : '待同步' }} · 池中 {{ selected.remaining ?? '待同步' }}</span>
           <button type="button" :disabled="!selected.tracked && pinned.length >= 6" @click="togglePin(selected.id)">
             {{ selected.tracked ? '取消置顶' : '置顶' }}
           </button>
@@ -194,6 +194,10 @@ nav{padding:0 10px 7px;display:flex;gap:5px}
 .entry .name{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .entry img,.quick-list img{width:24px;height:24px;border-radius:3px;object-fit:cover}
 .quick-list img{width:16px;height:16px;vertical-align:middle}
+/* Contest colours: nobody else holds it / others hold ≥1/3 / ≥2/3 of the pool. */
+.entry.contest-free{border-color:#5fbf7a66}.entry.contest-free b,.quick-list b.contest-free{color:#7fdc95}
+.entry.contest-contested{border-color:#e8994a77}.entry.contest-contested b,.quick-list b.contest-contested{color:#f2a65a}
+.entry.contest-heavy{border-color:#e0575788}.entry.contest-heavy b,.quick-list b.contest-heavy{color:#ef6b6b}
 .pin-mark{position:absolute;color:#e9be68;top:0;right:1px;font-size:7px}
 .detail{display:flex;align-items:center;flex-wrap:wrap;gap:5px 10px;padding:8px 10px;border-top:1px solid #ffffff16;color:#cbc1b4;min-height:36px;font-size:11px}
 .detail-heading{display:flex;align-items:center;gap:9px;width:100%}

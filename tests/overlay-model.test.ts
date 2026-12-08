@@ -2,7 +2,7 @@ import {expect,it} from 'vitest';
 import {createSSRApp,h} from 'vue';
 import {renderToString} from 'vue/server-renderer';
 import {overlayModel} from '../src/game/overlay-model';
-import {liveTracker} from '../src/game/live-tracker';
+import {contestLevel,liveTracker} from '../src/game/live-tracker';
 import {estimateRoll} from '../src/game/roll-odds';
 import {analyzePool} from '../src/game/cardTracker';
 import {currentPool,normalizeShopHero,shopCatalog,tierOdds} from '../src/game/shop-mechanics';
@@ -27,6 +27,18 @@ it('局内记牌可直接查全赛季英雄，提示差一张升星并合计其�
   expect(liveTracker(s,[],s.lastFrameAt!+16000).rows.find(card=>card.id===id)).toMatchObject({
     own:0,holders:[],remaining:undefined,
   });
+});
+it('记牌按他人持牌占牌池比例标色：无人拿绿、≥1/3 橙、≥2/3 红，数据不全不标',()=>{
+  expect([0,1,7,8,9,16,17,25].map(n=>contestLevel(n,25))).toEqual(['free','light','light','light','contested','contested','heavy','heavy']);
+  expect([0,2,3,5,6,9].map(n=>contestLevel(n,9))).toEqual(['free','light','contested','contested','heavy','heavy']);
+  const s=status(),id='DA_Annie19';
+  const lobby=(mine:{name:string;level:number}[],theirs:{name:string;level:number}[])=>buildSnapshot(
+    [{summoner:'本方',health:100,is_locale:true},{summoner:'对手',health:90}],[{summoner:'本方',champions:mine},{summoner:'对手',champions:theirs}]);
+  const row=()=>liveTracker(s,[]).rows.find(card=>card.id===id)!;
+  s.tracker!.snapshot=lobby([{name:id,level:2}],[]);expect(row()).toMatchObject({own:3,others:0,pool:25,contest:'free'});
+  s.tracker!.snapshot=lobby([],[{name:id,level:3}]);expect(row()).toMatchObject({others:9,contest:'contested'});
+  s.tracker!.snapshot=lobby([],[{name:id,level:3},{name:id,level:3}]);expect(row()).toMatchObject({others:18,contest:'heavy'});
+  expect(liveTracker(s,[],s.lastFrameAt!+16000).rows.find(card=>card.id===id)?.contest).toBeNull();
 });
 it('采集组件启动失败时保留主进程错误，即使独立记牌通道仍为停止状态',()=>{
   const s=status();

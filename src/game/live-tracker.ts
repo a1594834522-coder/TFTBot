@@ -12,14 +12,15 @@ const names = new Map(shopCatalog.map(hero => {
   return [hero.character_id, origin ? `${base} · ${origin}` : base];
 }));
 
-/** How much of a unit's pool other players hold: none (free), at least a third
- * (contested) or at least two thirds (heavy). Below a third stays neutral; null
- * when the lobby holdings are incomplete, so missing data never shows as "free". */
+/** How much of a unit's pool other players hold: none (free), a third (contested) or
+ * two thirds (heavy), both rounded down to whole copies (4-cost pool 10 → 3 / 6).
+ * Below a third stays neutral; null when the lobby holdings are incomplete, so
+ * missing data never shows as "free". */
 export type ContestLevel = 'free' | 'light' | 'contested' | 'heavy';
 export function contestLevel(othersCopies: number, pool: number): ContestLevel {
   if (othersCopies <= 0) return 'free';
-  if (othersCopies * 3 >= pool * 2) return 'heavy';
-  if (othersCopies * 3 >= pool) return 'contested';
+  if (othersCopies >= Math.max(1, Math.floor(pool * 2 / 3))) return 'heavy';
+  if (othersCopies >= Math.max(1, Math.floor(pool / 3))) return 'contested';
   return 'light';
 }
 

@@ -194,7 +194,7 @@ nav{padding:0 10px 7px;display:flex;gap:5px}
 .entry .name{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .entry img,.quick-list img{width:24px;height:24px;border-radius:3px;object-fit:cover}
 .quick-list img{width:16px;height:16px;vertical-align:middle}
-/* Contest colours: nobody else holds it / others hold ≥1/3 / ≥2/3 of the pool. */
+/* Contest colours: nobody else holds it / others hold 1/3 / 2/3 of the pool (rounded down). */
 .entry.contest-free{border-color:#5fbf7a66}.entry.contest-free b,.quick-list b.contest-free{color:#7fdc95}
 .entry.contest-contested{border-color:#e8994a77}.entry.contest-contested b,.quick-list b.contest-contested{color:#f2a65a}
 .entry.contest-heavy{border-color:#e0575788}.entry.contest-heavy b,.quick-list b.contest-heavy{color:#ef6b6b}

@@ -28,9 +28,12 @@ it('局内记牌可直接查全赛季英雄，提示差一张升星并合计其�
     own:0,holders:[],remaining:undefined,
   });
 });
-it('记牌按他人持牌占牌池比例标色：无人拿绿、≥1/3 橙、≥2/3 红，数据不全不标',()=>{
-  expect([0,1,7,8,9,16,17,25].map(n=>contestLevel(n,25))).toEqual(['free','light','light','light','contested','contested','heavy','heavy']);
-  expect([0,2,3,5,6,9].map(n=>contestLevel(n,9))).toEqual(['free','light','contested','contested','heavy','heavy']);
+it('记牌按他人持牌占牌池比例标色：无人拿绿、1/3 橙、2/3 红（向下取整），数据不全不标',()=>{
+  expect([0,1,7,8,15,16,25].map(n=>contestLevel(n,25))).toEqual(['free','light','light','contested','contested','heavy','heavy']);
+  expect([0,2,3,5,6,10].map(n=>contestLevel(n,10))).toEqual(['free','light','contested','contested','heavy','heavy']);
+  expect([9,10,19,20].map(n=>contestLevel(n,30))).toEqual(['light','contested','contested','heavy']);
+  expect([5,6,11,12].map(n=>contestLevel(n,18))).toEqual(['light','contested','contested','heavy']);
+  expect([2,3,5,6].map(n=>contestLevel(n,9))).toEqual(['light','contested','contested','heavy']);
   const s=status(),id='DA_Annie19';
   const lobby=(mine:{name:string;level:number}[],theirs:{name:string;level:number}[])=>buildSnapshot(
     [{summoner:'本方',health:100,is_locale:true},{summoner:'对手',health:90}],[{summoner:'本方',champions:mine},{summoner:'对手',champions:theirs}]);

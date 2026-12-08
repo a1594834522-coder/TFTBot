@@ -52,15 +52,16 @@ type StableRow = Row & { value: number | string };
 /** Display cache: keep the previous row object and value unless the number,
  * pin state or name actually changed. `v-memo` then skips unchanged cards. */
 const stable = ref<StableRow[]>([]);
+/** Copies held by other living players; the local player's own copies are excluded. */
 function displayValue(card: Row) {
-  return book.value.boardOnly ? card.holders.reduce((sum, holder) => sum + holder.copies, 0) : card.remaining ?? '—';
+  return book.value.boardOnly || book.value.complete ? card.others : '—';
 }
 function syncRows() {
   const previous = new Map(stable.value.map(row => [row.id, row]));
   const next = filtered.value.map(card => {
     const value = displayValue(card);
     const old = previous.get(card.id);
-    return old && old.value === value && old.tracked === card.tracked && old.name === card.name ? old : { ...card, value };
+    return old && old.value === value && old.tracked === card.tracked && old.name === card.name && old.contest === card.contest ? old : { ...card, value };
   });
   if (next.length !== stable.value.length || next.some((row, index) => row !== stable.value[index])) stable.value = next;
 }
@@ -91,10 +92,10 @@ function dropOn(id: string) {
 }
 const selected = computed(() => book.value.rows.find(card => card.id === selectedId.value));
 const trackerStatus = computed(() => book.value.error || (book.value.boardOnly
-  ? '已见持牌 · 备战席 '+book.value.benches+'/'+book.value.alive+' · '+Math.max(0,Math.floor((clock.value-status.value!.lastFrameAt!)/1000))+' 秒前'
-  : book.value.complete ? '剩余张数' : '正在同步全场棋盘'));
+  ? '他人已见 · 备战席 '+book.value.benches+'/'+book.value.alive+' · '+Math.max(0,Math.floor((clock.value-status.value!.lastFrameAt!)/1000))+' 秒前'
+  : book.value.complete ? '他人已拿' : '正在同步全场棋盘'));
 function count(card:typeof book.value.rows[number]){
-  return book.value.boardOnly ? card.holders.reduce((sum,h)=>sum+h.copies,0) : card.remaining ?? '—';
+  return displayValue(card);
 }
 const roster = computed(() => status.value?.tracker?.snapshot?.players.map(player => player.name).sort().join('|') ?? '');
 let lastRoster = '';
@@ -134,7 +135,7 @@ onUnmounted(() => { off.forEach(dispose => dispose()); clearInterval(timer); cle
       <span v-else-if="!expanded && !book.focus.length">{{ trackerShortcut }} 展开</span>
       <div v-if="!expanded" class="quick-list">
         <span v-for="card in book.focus" :key="card.id" :data-tracked-unit="card.id">
-          <img :src="'./champions/'+card.id+'.png'" alt="" /> {{ card.name }} <b>{{ count(card) }}</b>
+          <img :src="'./champions/'+card.id+'.png'" alt="" /> {{ card.name }} <b :class="card.contest && 'contest-' + card.contest">{{ count(card) }}</b>
         </span>
       </div>
       <template v-else>
@@ -149,8 +150,8 @@ onUnmounted(() => { off.forEach(dispose => dispose()); clearInterval(timer); cle
         </button>
       </nav>
       <div class="grid">
-        <button v-for="card in stable" :key="card.id" v-memo="[card.value, card.tracked, card.name, selectedId === card.id, dragId === card.id]" :data-tracker-unit="card.id" class="entry" type="button"
-                draggable="true" :class="{ dragging: dragId === card.id }"
+        <button v-for="card in stable" :key="card.id" v-memo="[card.value, card.tracked, card.name, card.contest, selectedId === card.id, dragId === card.id]" :data-tracker-unit="card.id" class="entry" type="button"
+                draggable="true" :class="[{ dragging: dragId === card.id }, card.contest && 'contest-' + card.contest]" :data-contest="card.contest ?? undefined"
                 @dragstart="dragStart(card.id, $event)" @dragover.prevent @drop.prevent="dropOn(card.id)"
                 :aria-pressed="selectedId === card.id" :title="card.name" @click="selectedId = card.id">
           <img :src="'./champions/'+card.id+'.png'" alt="" />
@@ -162,7 +163,7 @@ onUnmounted(() => { off.forEach(dispose => dispose()); clearInterval(timer); cle
         <div class="detail-heading">
           <strong>{{ selected.name }}</strong>
           <span v-if="book.boardOnly">本方已见 {{ selected.own }} · 全场备战席 {{ book.benches }}/{{ book.alive }}</span>
-          <span v-else>自有 {{ selected.own }} · 池中 {{ selected.remaining ?? '待同步' }}</span>
+          <span v-else>自有 {{ selected.own }} · 他人 {{ book.complete ? selected.others + '/' + selected.pool : '待同步' }} · 池中 {{ selected.remaining ?? '待同步' }}</span>
           <button type="button" :disabled="!selected.tracked && pinned.length >= 6" @click="togglePin(selected.id)">
             {{ selected.tracked ? '取消置顶' : '置顶' }}
           </button>
@@ -194,6 +195,10 @@ nav{padding:0 10px 7px;display:flex;gap:5px}
 .entry .name{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .entry img,.quick-list img{width:24px;height:24px;border-radius:3px;object-fit:cover}
 .quick-list img{width:16px;height:16px;vertical-align:middle}
+/* Contest colours: others hold under 1/3 (pale green border only) / 1/3 / 2/3 of the pool (rounded down). */
+.entry.contest-free,.entry.contest-light{border-color:#8fe0a37a}.quick-list b.contest-free,.quick-list b.contest-light{color:#a6e8b6}
+.entry.contest-contested{border-color:#e8994a77}.entry.contest-contested b,.quick-list b.contest-contested{color:#f2a65a}
+.entry.contest-heavy{border-color:#e0575788}.entry.contest-heavy b,.quick-list b.contest-heavy{color:#ef6b6b}
 .pin-mark{position:absolute;color:#e9be68;top:0;right:1px;font-size:7px}
 .detail{display:flex;align-items:center;flex-wrap:wrap;gap:5px 10px;padding:8px 10px;border-top:1px solid #ffffff16;color:#cbc1b4;min-height:36px;font-size:11px}
 .detail-heading{display:flex;align-items:center;gap:9px;width:100%}

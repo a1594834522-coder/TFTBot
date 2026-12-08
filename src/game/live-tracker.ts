@@ -12,6 +12,18 @@ const names = new Map(shopCatalog.map(hero => {
   return [hero.character_id, origin ? `${base} · ${origin}` : base];
 }));
 
+/** How much of a unit's pool other players hold: none (free), a third (contested) or
+ * two thirds (heavy), both rounded down to whole copies (4-cost pool 10 → 3 / 6).
+ * The tracker shows free and light alike (pale green); null when the lobby
+ * holdings are incomplete, so missing data never shows as uncontested. */
+export type ContestLevel = 'free' | 'light' | 'contested' | 'heavy';
+export function contestLevel(othersCopies: number, pool: number): ContestLevel {
+  if (othersCopies <= 0) return 'free';
+  if (othersCopies >= Math.max(1, Math.floor(pool * 2 / 3))) return 'heavy';
+  if (othersCopies >= Math.max(1, Math.floor(pool / 3))) return 'contested';
+  return 'light';
+}
+
 export function liveTracker(status: ReaderStatus | null, pinned: string[], now = Date.now()) {
   const model = overlayModel(status, now);
   const players = model.fresh ? status?.tracker?.snapshot?.players.filter(p => p.health > 0) ?? [] : [];
@@ -31,8 +43,10 @@ export function liveTracker(status: ReaderStatus | null, pinned: string[], now =
     });
     const own = holders.find(holder => holder.local)?.copies ?? 0;
     const tracked = pinned.includes(id);
+    const others = holders.reduce((sum, holder) => sum + (holder.local ? 0 : holder.copies), 0);
     return {
       id, name: names.get(id) ?? id, cost: row.cost ?? 0,
+      pool: row.pool, others, contest: model.complete && row.pool > 0 ? contestLevel(others, row.pool) : null,
       remaining: model.complete ? row.remaining : undefined,
       availability: shopAvailability(status, id, now), own, holders, tracked,
     };

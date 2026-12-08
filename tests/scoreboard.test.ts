@@ -3,6 +3,7 @@ import {mapScoreboard} from '../src/recognition/scoreboard';
 import {createOriginalRecognition} from '../src/recognition/original-events';
 import {isGeneratedUnit,normalizeShopHero} from '../src/game/shop-mechanics';
 import {copiesFromLevel} from '../src/game/roster';
+import {liveTracker} from '../src/game/live-tracker';
 import live from './fixtures/native-scoreboard-s19.json';
 const roster=Array.from({length:8},(_,index)=>({index,summoner:`玩家${index}`,tag_line:'测试',health:index===7?0:100-index,localplayer:index===3?'1':'0'}));
 const frame={players:roster.map(r=>({index:r.index,champions:[{id:r.index===3?'DA_Kayn19':'DA_Olaf19',level:r.index===3?2:1}]}))};
@@ -37,11 +38,28 @@ it('同局身份校准后买牌与升星不被滞后的 GEP 明细打回未齐�
   b.accept(packet('tft_roster',live.roster.map(p=>({...p,summoner:'另一局'+p.index}))));
   expect(b.acceptScoreboard(changed)).not.toBeNull();
 });
-it('八名玩家按索引绑定；血量重排不交换持牌，不把一个人的棋子复制给全场',()=>{
-  const result=mapScoreboard(frame,[...roster].reverse(),own);
+it('记分板行按玩家名单顺序绑定，血量重排后本方二星吉格斯不计入对手持牌',()=>{
+  const reordered=[...roster.slice(0,3),...roster.slice(4,7),{...roster[3],health:85},roster[7]];
+  const reorderedFrame={players:reordered.map((p,index)=>({...frame.players[p.index],index}))};
+  const result=mapScoreboard(reorderedFrame,reordered,own);
   expect(result.players).toHaveLength(8);
   expect(result.players?.find(p=>p.summoner==='玩家3')?.champions).toEqual(own);
   expect(result.players?.find(p=>p.summoner==='玩家0')?.champions[0].name).toBe('DA_Olaf19');
+  const reader=createOriginalRecognition(()=>1000);
+  reader.accept(packet('tft_roster',roster));
+  reader.accept(packet('tft_board',{cell_1:own[0]}));
+  reader.accept(packet('tft_bench',{}));
+  expect(reader.acceptScoreboard(frame)).toBeNull();
+  expect(reader.acceptScoreboard(reorderedFrame)).not.toBeNull();
+  reader.accept(packet('tft_roster',reordered));
+  expect(reader.acceptScoreboard(frame)).not.toBeNull();
+  const ziggs={name:'DA_Ziggs19',level:2};
+  reader.accept(packet('tft_board',{cell_1:ziggs}));
+  reorderedFrame.players[6].champions=[{id:ziggs.name,level:2}];
+  expect(reader.acceptScoreboard(reorderedFrame)).toBeNull();
+  const book=liveTracker({phase:'receiving',message:'test',transport:'original-native',testMode:true,frames:1,
+    lastFrameAt:1000,cards:reader.view(),tracker:reader.tracker()},[],1000);
+  expect(book.rows.find(row=>row.id===ziggs.name)).toMatchObject({own:3,others:0,contest:'free'});
 });
 it('实测召唤物不占牌池，但未知英雄仍保留以阻止错误声明完整数据',()=>{
   const result=mapScoreboard({players:frame.players.map(p=>({...p,champions:[...p.champions,{id:'DA_BaronNashor19_Drum',level:2,location:1},{id:'TFT19_Bongos',level:3,location:1},...(p.index===0?[{id:'unknown_future_unit',level:1}]:[])]}))},roster,own);

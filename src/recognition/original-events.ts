@@ -105,7 +105,7 @@ export function createOriginalRecognition(now=Date.now) {
   let roster: RosterEntry[] | null = null;
   let players: PlayerInfo[] | null = null;
   let revision = 0;
-  let scoreboard:PlayerInfo[]|null=null,scoreboardAt=0;
+  let scoreboard:PlayerInfo[]|null=null,scoreboardAt=0,rawScoreboardAt=0;
   let calibration:ScoreboardCalibration|null=null;
   let opponent='',opponentAt=0;
   const observed=new Map<string,{player:PlayerInfo;at:number}>();
@@ -115,7 +115,7 @@ export function createOriginalRecognition(now=Date.now) {
     if(scoreboard && now()-scoreboardAt>12000){scoreboard=null;revision++;}
     if(scoreboard)return scoreboard;
     for(const [key,v] of observed)if(now()-v.at>60000){observed.delete(key);revision++;}
-    const list=[...(scoreboard??players??Array.from(observed.values(),v=>v.player))];
+    const list=[...(players??Array.from(observed.values(),v=>v.player))];
     const local=roster?.find(p=>p.is_locale || String(p.localplayer)==='1');
     if(!local || board===null && bench===null)return list.length?list:null;
     return [...list.filter(p=>!(p.summoner===local.summoner && p.tag_line===local.tag_line)),{summoner:local.summoner,tag_line:local.tag_line,is_locale:true,coverage:board!==null && bench!==null?'full' as const:'partial' as const,champions:[...(board??[]),...(bench??[]).map(c=>({...c,position:(c.position??0)+28}))]}];
@@ -130,10 +130,13 @@ export function createOriginalRecognition(now=Date.now) {
         // An empty frame means no armies (lobby/end of game) and clears; a malformed one
         // keeps the last good snapshot, which still expires after 12 s.
         const players=(value as {players?:unknown}|null)?.players;
-        if(Array.isArray(players)&&!players.length&&scoreboard){scoreboard=null;revision++;}
+        if(Array.isArray(players)&&!players.length&&(scoreboard||view.scoreboardPlayers)){
+          scoreboard=null;view={...view,scoreboardPlayers:undefined};revision++;
+        }
         return '全场快照格式无效';
       }
       view={...view,scoreboardPlayers:frame};
+      rawScoreboardAt=now();
       // A restart during a match misses the one-shot tft_roster event; keep the
       // bench-inclusive frame so the client snapshot can still count it.
       if(!roster?.length){if(scoreboard){scoreboard=null;}revision++;return null;}
@@ -141,14 +144,15 @@ export function createOriginalRecognition(now=Date.now) {
       if(!result.players){if(scoreboard){scoreboard=null;revision++;}return result.error;}
       calibration=result.calibration;scoreboard=result.players;scoreboardAt=now();revision++;return null;
     },
-    view: () => structuredClone(view),
+    view: () => structuredClone(view.scoreboardPlayers && now()-rawScoreboardAt>12000
+      ? {...view,scoreboardPlayers:undefined} : view),
     setAugmentTiers(augments: readonly RatedAugment[]) {
       ratings = new Map(augments.map(card => [card.id, card.rating]));
       view = { ...view, ...augmentChoices(view.augments.map(card => augment(card?.id ?? ''))),
         pickedAugment: augment(view.pickedAugment?.id ?? '') };
     },
     tracker: (): { revision: number; snapshot: RosterSnapshot | null } => {const snapshot=roster?.length ? buildSnapshot(roster, livePlayers()) : null;return {revision,snapshot};},
-    reset() { view = empty(); roster = null; players = null; board = null; bench = null;scoreboard=null;calibration=null;scoreboardAt=0;opponent='';observed.clear();revision++; },
+    reset() { view = empty(); roster = null; players = null; board = null; bench = null;scoreboard=null;calibration=null;scoreboardAt=0;rawScoreboardAt=0;opponent='';observed.clear();revision++; },
     /** Invalid packets cannot erase a valid frame. Empty slot packets do clear stale cards. */
     accept(payload: Uint8Array | string): boolean {
       const event = decodeOriginalInfo(payload);

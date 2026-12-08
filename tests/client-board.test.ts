@@ -94,20 +94,29 @@ it('相同八位玩家连续开局时拒绝上一局的备战席',()=>{
   for(const player of previous.tracker!.snapshot!.players)player.coverage='full';
   expect(liveTracker(combineClientBoard(current,previous),[],at)).toMatchObject({complete:false,benches:0});
 });
-it('中途重连缺 tft_roster 时，用客户端身份按索引合并原生棋盘与备战席',()=>{
-  const at=Date.now(),file=readClientBoard(fixture(),log,at,1)!;
+it('中途重连缺 tft_roster 时通过唯一棋盘关联备战席，重复棋盘保留部分覆盖',()=>{
+  const at=Date.now(),data=fixture();
+  const ids=['DA_Annie19','DA_Elise19','DA_Gnar19','DA_Jax19','DA_Ziggs19','DA_Kayn19','DA_Lulu19','DA_Olaf19'];
+  data.statsBlock.players.forEach((player,index)=>{
+    player.boardPieces=[{championName:ids[index],starLevel:2,itemNames:[]}];
+  });
+  const file=readClientBoard(data,log,at,1)!;
   const native=structuredClone(file);
   native.transport='original-native';
   native.tracker={revision:1,snapshot:null};
   native.cards.scoreboardPlayers=Array.from({length:8},(_,index)=>({index,champions:[
-    {name:'DA_Varus19',level:2,area:'board' as const},
-    {name:'DA_Zoe19',level:1,area:'bench' as const,num:1},
+    {name:ids[7-index],level:2,area:'board' as const},
+    {name:'DA_Zoe19',level:1,area:'bench' as const,num:index+1},
   ]}));
   const merged=combineClientBoard(file,native);
   expect(merged.message).toContain('备战席');
   expect(merged.tracker?.snapshot?.players.every(p=>p.coverage==='full')).toBe(true);
-  expect(merged.tracker?.snapshot?.ownedByName).toEqual({DA_Varus19:24,DA_Zoe19:8});
+  expect(merged.tracker?.snapshot?.players.find(p=>p.isLocal)?.placements).toMatchObject([{name:'DA_Ziggs19'},{name:'DA_Zoe19',num:4}]);
   expect(liveTracker(merged,[],at)).toMatchObject({benches:8,alive:8});
+  native.cards.scoreboardPlayers[4].champions[0].name='DA_Ziggs19';
+  const ambiguous=combineClientBoard(file,native);
+  expect(ambiguous.tracker?.snapshot?.players.find(p=>p.isLocal)).toMatchObject({coverage:'partial',placements:[{name:'DA_Ziggs19'}]});
+  expect(liveTracker(ambiguous,[],at)).toMatchObject({benches:6,complete:false});
 });
 it('增量扫描日志：新片段没有身份行时沿用之前读到的本方 ID 和对局 ID',()=>{
   const [first,second]=log.split('\n');

@@ -6,6 +6,7 @@ import { z } from 'zod';
 import { buildSnapshot } from '../game/roster';
 import { freshReader } from '../game/shop-availability';
 import { clientBattleMaxAge, freshClientBattle } from '../game/battle-forecast';
+import { matchScoreboardBoards } from '../recognition/scoreboard';
 import type { ReaderStatus } from '../recognition/status';
 
 const unit = z.object({
@@ -67,28 +68,24 @@ export function combineClientBoard(frame:ReaderStatus,native:ReaderStatus):Reade
     const {augments,augmentsReady,round}=native.cards;
     fallback.cards={...frame.cards,augments,augmentsReady,round};
   }
-  const board=native.cards.scoreboardPlayers;
-  // A restart during a match misses tft_roster, so the native frame has no
-  // identities. Client stats lists players in scoreboard-index order; merge the
-  // bench-inclusive native armies onto those identities.
-  const nativeComplete=!!other?.length && other.every(p=>p.coverage==='full');
-  if(!nativeComplete && lobby?.length && board?.length===lobby.length && board.every((p,i)=>p.index===i)){
-    const players=lobby.map((p,i)=>({summoner:p.summoner,tag_line:p.tagLine,health:p.health,is_locale:!!p.isLocal,index:i,coverage:'full' as const,champions:board[i].champions}));
-    return {...fallback,phase:'receiving',message:'客户端身份 · 全场棋盘与备战席',lastFrameAt:native.scoreboard?.lastFrameAt??fallback.lastFrameAt,scoreboard:native.scoreboard,tracker:{revision:(native.tracker?.revision??0)+(frame.tracker?.revision??0),snapshot:buildSnapshot(players,players)}};
-  }
-  if(!lobby || !other || !nativeFresh || other.length!==lobby.length)return fallback;
-  const byName=new Map(other.map(p=>[p.name,p]));
-  if(byName.size!==lobby.length || !lobby.every(p=>byName.has(p.name)))return fallback;
-  const complete=other.filter(p=>p.coverage==='full' && p.placements &&
-    p.placements.every(u=>u.area==='board'||u.area==='bench'||Number.isInteger(u.position)));
-  if(!complete.length)return fallback;
-  if(lobby.every(p=>p.health<=0||complete.some(v=>v.name===p.name)))return {...native,clientBattle:frame.clientBattle};
-  const full=new Map(complete.map(p=>[p.name,p]));
+  if(!lobby?.length)return fallback;
+  const names=new Set(other?.map(p=>p.name));
+  const sameLobby=!!other && nativeFresh && names.size===lobby.length && lobby.every(p=>names.has(p.name));
+  const complete=sameLobby?other.filter(p=>p.coverage==='full' && p.placements &&
+    p.placements.every(u=>u.area==='board'||u.area==='bench'||Number.isInteger(u.position))):[];
+  if(complete.length && lobby.every(p=>p.health<=0||complete.some(v=>v.name===p.name)))return {...native,clientBattle:frame.clientBattle};
+  // A mid-game restart can miss tft_roster. The client file stores fixed player order,
+  // while the anonymous scoreboard rows move. Use board contents to join those feeds.
+  const full=complete.length ? new Map(complete.map(p=>[p.name,p.placements!]))
+    : matchScoreboardBoards(lobby, native.cards.scoreboardPlayers??null);
+  if(!full.size)return fallback;
   const players=lobby.map(p=>({
-    summoner:p.summoner,tag_line:p.tagLine,health:p.health,is_locale:!!p.isLocal,
-    champions:(full.get(p.name)??p).placements??[],coverage:full.has(p.name)?'full' as const:'partial' as const,
+    summoner:p.summoner,tag_line:p.tagLine,health:p.health,is_locale:!!p.isLocal,index:p.index,
+    champions:full.get(p.name)??p.placements??[],coverage:full.has(p.name)?'full' as const:'partial' as const,
   }));
-  return {...fallback,tracker:{revision:native.tracker!.revision+frame.tracker!.revision,snapshot:buildSnapshot(players,players)}};
+  const allAlive=players.every(p=>p.health<=0||p.coverage==='full');
+  return {...fallback,message:allAlive?'客户端身份 · 全场棋盘与备战席':fallback.message,
+    scoreboard:native.scoreboard,tracker:{revision:(native.tracker?.revision??0)+(frame.tracker?.revision??0),snapshot:buildSnapshot(players,players)}};
 }
 
 export function createClientBoardReader(directory:string, changed:()=>void) {

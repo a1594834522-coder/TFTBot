@@ -6,7 +6,7 @@ const collapsedHeight = 42;
 const maxTrackerHeight = 385;
 
 export function createLiveHud(reconnect: () => void, smoke = false, headless = false, onExpanded?: (value: boolean) => void,
-  onDiagnostic?: (event: string, data: Record<string, unknown>) => void) {
+  onDiagnostic?: (event: string, data: Record<string, unknown>) => void, chooseAmumu?: () => void) {
   let disposed = false;
   /** A crashed or failed HUD renderer would otherwise stay blank over the game until restart. */
   function recover(window: BrowserWindow, url: string, name: string) {
@@ -107,6 +107,7 @@ export function createLiveHud(reconnect: () => void, smoke = false, headless = f
       { label: 'Ctrl+Shift+F8 显示或隐藏浮窗', enabled: false },
       { type: 'separator' },
       { label: '重新连接采集', click: reconnect },
+      ...(chooseAmumu ? [{ label: '选择 Amumu 目录…', click: chooseAmumu }] : []),
       { label: '退出 TFTBot', click: () => app.quit() },
     ]));
     function register(accelerator: string, callback: () => void) {

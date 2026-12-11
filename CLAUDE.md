@@ -86,7 +86,7 @@ npm run metatft:sync      # 更新 MetaTFT 阵容 / 前期快照（需先 npx vi
 
 ## 运行环境
 
-- 原生采集依赖本机 `E:/amumu`（`resources/apps/amumu.bin` 等原版组件）。仓库不分发这些二进制。打包和原生测试只能在 Windows x64 上跑。macOS 上可以跑 vitest、typecheck 和构建。
+- 原生采集依赖 Amumu 原版组件（`resources/win64/*`、`resources/apps/amumu.bin`）。查找顺序见 `src/desktop/amumu-locator.ts`：环境变量 `TFTBOT_AMUMU_RESOURCES` → 安装包自带的 `resources/amumu` → 上次使用的目录 → 注册表和常见安装位置（含开发机的 `E:/amumu`）。git 仓库不包含这些二进制：安装包里的内核由 `scripts/make-amumu-bundle.ps1` 在 Windows 上生成 zip，放在私有存储，CI 用 `AMUMU_BUNDLE_URL` / `AMUMU_BUNDLE_SHA256`（可选 `AMUMU_BUNDLE_TOKEN`）这几个 Secret 下载，经 `TFTBOT_AMUMU_BUNDLE` 打进包；推 tag 发版时必须带内核。打包和原生测试只能在 Windows x64 上跑（本地或 `.github/workflows/windows-package.yml`）。macOS 上可以跑 vitest、typecheck 和构建。
 - 主进程启动参数：`--dev-monitor`（开发记录版，详细日志）；`--smoke`、`--headless`、`--live-hud-smoke`、`--native-smoke`、`--provider-smoke`（冒烟测试）。
 - 开发记录版：`docs/research/tools/start-development.ps1` 先构建，再关掉本项目的旧实例，然后以 `--dev-monitor` 启动。日志写到 `dist/live-monitor/dev-<时间>/`。启动与分析命令见 `docs/research/DEVELOPMENT-LOGGING.md`。
 - 相关环境变量：`TFTBOT_MONITOR_DIR`、`TFTBOT_SMOKE_DIR`、`TFTBOT_SMOKE_EXE`（对打包后的 exe 跑冒烟）、`TFTBOT_TEST_CHANNEL`。

@@ -40,6 +40,28 @@ describe('独立原生采集子进程生命周期', () => {
     }
   });
 
+  it('找不到 Amumu 时给出中文提示，不启动采集进程', async () => {
+    const reader = createNativeReader(() => {}, { cacheRoot: 'test', resolveResources: async () => null });
+    try {
+      const status = await reader.start();
+      expect(status.phase).toBe('error');
+      expect(status.message).toContain('未找到 Amumu 组件');
+      expect(utilityProcess.fork).not.toHaveBeenCalled();
+    } finally { await reader.dispose(); }
+  });
+
+  it('Amumu 目录缺文件时提示缺少的相对路径', async () => {
+    const resources = path.resolve('partial/resources');
+    vi.spyOn(fs, 'access').mockRejectedValue(Object.assign(new Error('ENOENT'), { code: 'ENOENT' }));
+    const reader = createNativeReader(() => {}, { cacheRoot: 'test', resolveResources: async () => resources });
+    try {
+      const status = await reader.start();
+      expect(status.phase).toBe('error');
+      expect(status.message).toContain(path.join('win64', 'node-native.node'));
+      expect(status.message).not.toContain('ENOENT');
+    } finally { await reader.dispose(); }
+  });
+
   it('全场模块独立崩溃不会清掉商店与海克斯，停止时拒绝迟到快照',async()=>{
     const reader=createNativeReader(()=>{},{cacheRoot:'test',testMode:true});await reader.start();
     workers[0].emit('message',frame('tft_shop',dataset.characters.slice(0,5).map(c=>({name:c.character_id}))));

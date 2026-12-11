@@ -9,6 +9,7 @@ import { createMetatftClient } from '../core/metatft';
 import { bundledAugmentTiers, parseAugmentTiers, type AugmentTierSnapshot } from '../game/metatft-augments';
 import { requireCurrentSeason } from '../game/current-season';
 import { createNativeReader } from './native-reader';
+import { AMUMU_REQUIRED, locateAmumuResources, normalizeAmumuDir } from './amumu-locator';
 import { createClientBoardReader } from './client-board';
 import { createLiveMonitor } from './live-monitor';
 import { resolveSelectedComp, highlightedCompUnits } from '../game/selected-comp';
@@ -192,7 +193,36 @@ async function start() {
   if(!smoke)battles.warm();
   function notifyReader(){const status=reader.snapshot();publishReader(status);monitor?.status(status);}
   const clientBoard=!smoke && process.env.LOCALAPPDATA ? createClientBoardReader(path.join(process.env.LOCALAPPDATA,'TFT','Saved','Logs'),notifyReader) : null;
-  const nativeReader = createNativeReader(notifyReader, { onNativeLog: message=>monitor?.note('native-overlay',message), onPacket: (payload, accepted) => monitor?.packet(payload,accepted), cacheRoot: path.join(path.dirname(app.getPath('exe')), 'resources', 'tftbot-native'), ...(nativeSmoke ? { testMode: true, channel: process.env.TFTBOT_TEST_CHANNEL } : {}) });
+  const storage = createFileStorage(path.join(app.getPath('userData'), 'preferences.json'));
+  // Amumu may live anywhere; the last working directory is remembered and re-validated on every start.
+  const amumuKey='tftbot:desktop:amumu-resources';
+  let amumuPrompted=false;
+  async function resolveAmumu(){
+    const override=nativeSmoke?undefined:process.env.TFTBOT_AMUMU_RESOURCES;
+    const saved=await storage.getItem(amumuKey).catch(()=>'');
+    // Packaged builds may ship the kernel under resources/amumu (see scripts/pack-desktop.mjs).
+    const bundled=app.isPackaged?path.join(process.resourcesPath,'amumu'):undefined;
+    const found=await locateAmumuResources({override,bundled,saved});
+    if(found&&found!==saved&&found!==bundled&&!override?.trim())await storage.setItem(amumuKey,found).catch(()=>{});
+    monitor?.note('amumu-resources',{found,bundled:found===bundled,saved:saved||null,override:override||null});
+    if(!found&&!smoke&&!amumuPrompted){amumuPrompted=true;void promptAmumu();}
+    return found;
+  }
+  async function promptAmumu(){
+    const {response}=await dialog.showMessageBox({type:'warning',title:'TFTBot',message:'未找到 Amumu 组件',
+      detail:'TFTBot 的局内记牌和对手胜率依赖本机已安装的 Amumu。\n请先安装 Amumu；如果已经安装，请选择它的安装目录。\n之后也可以在托盘菜单“选择 Amumu 目录…”中修改。',
+      buttons:['选择 Amumu 目录…','稍后'],defaultId:0,cancelId:1,noLink:true});
+    if(response===0)await chooseAmumu();
+  }
+  async function chooseAmumu(){
+    const picked=await dialog.showOpenDialog({title:'选择 Amumu 安装目录',properties:['openDirectory']});
+    if(picked.canceled||!picked.filePaths[0])return;
+    const found=await normalizeAmumuDir(picked.filePaths[0]);
+    if(!found){await dialog.showMessageBox({type:'error',title:'TFTBot',message:'这个目录里没有 Amumu 组件',detail:`需要包含 ${AMUMU_REQUIRED.map(file=>'resources/'+file).join('、')}。请选择 Amumu 的安装目录。`,noLink:true});return;}
+    await storage.setItem(amumuKey,found);
+    reader.stop();void reader.start();
+  }
+  const nativeReader = createNativeReader(notifyReader, { onNativeLog: message=>monitor?.note('native-overlay',message), onPacket: (payload, accepted) => monitor?.packet(payload,accepted), cacheRoot: path.join(app.getPath('userData'), 'native-cache'), resolveResources: resolveAmumu, ...(nativeSmoke ? { testMode: true, channel: process.env.TFTBOT_TEST_CHANNEL } : {}) });
   let statsEnabled=false;
   const reader={...nativeReader,
     async start(){if(!clientStatsOnly)return nativeReader.start();statsEnabled=true;return reader.snapshot();},
@@ -311,7 +341,7 @@ async function start() {
       liveHud.resizeTracker(height);
     });
     liveHud = createLiveHud(() => { reader.stop(); void reader.start(); }, smoke, headlessSmoke,
-      expanded => monitor?.note('live-tracker-expanded', { expanded }), (event, data) => monitor?.note(event, data));
+      expanded => monitor?.note('live-tracker-expanded', { expanded }), (event, data) => monitor?.note(event, data), () => void chooseAmumu());
     await liveHud.ready;
     monitor?.note('live-hud-ready',{tracker:'live-tracker',battle:'live-battle',trackerShortcut,desktopWindow:false});
     if (!liveHudSmoke) leaderboard = createLeaderboardService(reader.snapshot, () => publishReader(reader.snapshot()),
@@ -409,7 +439,6 @@ async function start() {
     if (['x','y','width','height'].some(k => prev[k as keyof typeof prev] !== bounds[k as keyof typeof bounds])) augmentWindow.setBounds(bounds);
     if(!headlessSmoke)augmentWindow.showInactive();
   }
-  const storage = createFileStorage(path.join(app.getPath('userData'), 'preferences.json'));
   if(process.argv.includes('--clear-selection'))await storage.removeItem('tftbot:desktop:selected-comp');
   try { selectedComp = resolveSelectedComp(await storage.getItem('tftbot:desktop:selected-comp')); } catch { /* stale season selection */ }
   const publishSelectedComp=()=>{updateBattles(runtimeStatus());if(overlayWindow&&!overlayWindow.isDestroyed()&&!collapsed)overlayWindow.setSize(584,selectedComp?248:192);for(const target of [window,overlayWindow,augmentWindow])if(target && !target.isDestroyed())target.webContents.send('desktop:comp:update',selectedComp);syncAugmentLayer(runtimeStatus());};

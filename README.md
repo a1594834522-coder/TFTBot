@@ -4,7 +4,7 @@ TFTBot 是 Windows 云顶之弈 S19 局内助手，提供记牌器、海克斯�
 
 ## 启动
 
-安装 Node.js 和 npm 后，双击 [启动TFTBot.cmd](启动TFTBot.cmd)。首次启动会安装项目依赖，构建完成后程序进入系统托盘。局内采集使用本机 Amumu 原生组件，默认目录为 `E:/amumu/resources`。
+安装 Node.js 和 npm 后，双击 [启动TFTBot.cmd](启动TFTBot.cmd)。首次启动会安装项目依赖，构建完成后程序进入系统托盘。局内采集使用本机 Amumu 原生组件：启动时依次查找环境变量 `TFTBOT_AMUMU_RESOURCES`、上次使用的目录、注册表卸载项和常见安装位置（含 `E:/amumu`），找不到时弹窗让用户选择，托盘菜单里也能重新选择。
 
 ## 对局中使用
 

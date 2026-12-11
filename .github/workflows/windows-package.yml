@@ -1,0 +1,114 @@
+name: Windows package
+
+on:
+  workflow_dispatch:
+  pull_request:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: write
+
+concurrency:
+  group: windows-package-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  pack:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Unit tests
+        run: npm test
+
+      - name: Typecheck
+        run: npm run typecheck
+
+      # Amumu kernel zip from private storage (made by scripts/make-amumu-bundle.ps1).
+      # Secrets: AMUMU_BUNDLE_URL, AMUMU_BUNDLE_SHA256, optional AMUMU_BUNDLE_TOKEN (Bearer).
+      - name: Fetch Amumu kernel
+        shell: pwsh
+        env:
+          AMUMU_BUNDLE_URL: ${{ secrets.AMUMU_BUNDLE_URL }}
+          AMUMU_BUNDLE_SHA256: ${{ secrets.AMUMU_BUNDLE_SHA256 }}
+          AMUMU_BUNDLE_TOKEN: ${{ secrets.AMUMU_BUNDLE_TOKEN }}
+        run: |
+          if (-not $env:AMUMU_BUNDLE_URL) {
+            Write-Warning '未配置 AMUMU_BUNDLE_URL，本次安装包不含 Amumu 内核'
+            exit 0
+          }
+          if (-not $env:AMUMU_BUNDLE_SHA256) { throw '配置了 AMUMU_BUNDLE_URL 但缺少 AMUMU_BUNDLE_SHA256' }
+          $headers = @{ Accept = 'application/octet-stream' }
+          if ($env:AMUMU_BUNDLE_TOKEN) { $headers.Authorization = "Bearer $env:AMUMU_BUNDLE_TOKEN" }
+          $zip = Join-Path $env:RUNNER_TEMP 'amumu-kernel.zip'
+          Invoke-WebRequest -Uri $env:AMUMU_BUNDLE_URL -Headers $headers -OutFile $zip
+          $actual = (Get-FileHash -Algorithm SHA256 -LiteralPath $zip).Hash.ToLower()
+          if ($actual -ne $env:AMUMU_BUNDLE_SHA256.Trim().ToLower()) { throw "Amumu 内核 SHA-256 不匹配：$actual" }
+          $dir = Join-Path $env:RUNNER_TEMP 'amumu-kernel'
+          Expand-Archive -LiteralPath $zip -DestinationPath $dir -Force
+          "TFTBOT_AMUMU_BUNDLE=$dir" >> $env:GITHUB_ENV
+
+      # build:desktop (incl. data verification) + stage portable folder; releases must ship the kernel
+      - name: Build and pack
+        env:
+          TFTBOT_REQUIRE_AMUMU: ${{ startsWith(github.ref, 'refs/tags/v') && '1' || '' }}
+        run: npm run pack:desktop
+
+      - name: Resolve package
+        id: pkg
+        shell: pwsh
+        run: |
+          $info = Get-Content dist/desktop-package.json -Raw | ConvertFrom-Json
+          $zip = "TFTBot-$($info.version)-win32-x64.zip"
+          "version=$($info.version)" >> $env:GITHUB_OUTPUT
+          "output=$($info.output)" >> $env:GITHUB_OUTPUT
+          "executable=$($info.executable)" >> $env:GITHUB_OUTPUT
+          "zip=$zip" >> $env:GITHUB_OUTPUT
+
+      - name: Smoke test packaged exe
+        timeout-minutes: 5
+        env:
+          TFTBOT_SMOKE_EXE: ${{ steps.pkg.outputs.executable }}
+        run: npm run test:desktop
+
+      - name: Upload smoke screenshots
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: smoke-${{ github.run_id }}
+          path: dist/desktop-smoke
+          if-no-files-found: ignore
+
+      - name: Zip portable folder
+        shell: pwsh
+        run: Compress-Archive -Path "${{ steps.pkg.outputs.output }}" -DestinationPath "${{ steps.pkg.outputs.zip }}"
+
+      - name: Upload package
+        uses: actions/upload-artifact@v4
+        with:
+          name: TFTBot-${{ steps.pkg.outputs.version }}-win32-x64
+          path: ${{ steps.pkg.outputs.zip }}
+          if-no-files-found: error
+
+      - name: Publish release
+        if: startsWith(github.ref, 'refs/tags/v')
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ steps.pkg.outputs.version }}
+          ZIP: ${{ steps.pkg.outputs.zip }}
+        run: |
+          if ("${{ github.ref_name }}" -ne "v$env:VERSION") { throw "Tag ${{ github.ref_name }} does not match package.json version $env:VERSION" }
+          $notes = "docs/releases/RELEASE-$env:VERSION.md"
+          if (Test-Path $notes) { gh release create "${{ github.ref_name }}" $env:ZIP --title "TFTBot $env:VERSION" --notes-file $notes }
+          else { gh release create "${{ github.ref_name }}" $env:ZIP --title "TFTBot $env:VERSION" --generate-notes }

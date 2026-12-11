@@ -6,9 +6,18 @@ import type { RatedAugment } from '../game/metatft-augments';
 import { createOriginalRecognition, ORIGINAL_TFT_CHANNEL } from '../recognition/original-events';
 import type { ReaderStatus } from '../recognition/status';
 import { prepareOriginalAssets } from './original-assets';
+import { AMUMU_MISSING } from './amumu-locator';
+
+/** Missing Amumu files surface as a Chinese hint instead of a raw ENOENT path. */
+async function requireFiles(resources: string, files: string[]) {
+  for (const file of files) {
+    try { await fs.access(file); }
+    catch { throw new Error(`Amumu 组件不完整（${resources} 缺少 ${path.relative(resources, file)}），请重新安装 Amumu 或在托盘菜单重新选择目录`); }
+  }
+}
 
 /** A read-only subscriber. Loading/injecting the original game provider is a separate prerequisite. */
-export function createNativeReader(onChange: (status: ReaderStatus) => void, options: { channel?: string; testMode?: boolean; cacheRoot: string; onPacket?: (payload: Uint8Array, accepted: boolean) => void; onNativeLog?: (message: string) => void }) {
+export function createNativeReader(onChange: (status: ReaderStatus) => void, options: { channel?: string; testMode?: boolean; cacheRoot: string; resolveResources?: () => Promise<string | null>; onPacket?: (payload: Uint8Array, accepted: boolean) => void; onNativeLog?: (message: string) => void }) {
   const reducer = createOriginalRecognition();
   let process: UtilityProcess | null = null;
   let disposed = false;
@@ -139,14 +148,16 @@ export function createNativeReader(onChange: (status: ReaderStatus) => void, opt
         await closing;
         if (disposed || epoch !== generation || process) return snapshot();
         const override = options.testMode ? undefined : env.TFTBOT_AMUMU_RESOURCES?.trim();
-        const resources = override ? path.resolve(override) : 'E:/amumu/resources';
+        const resources = options.resolveResources ? await options.resolveResources() : override ? path.resolve(override) : 'E:/amumu/resources';
+        if (disposed || epoch !== generation) return snapshot();
+        if (!resources) throw new Error(AMUMU_MISSING);
         const host = path.join(resources, 'win64');
         const nativeFile = path.join(host, 'node-native.node');
         const serviceFile = path.join(host, 'amumu.exe');
-        await fs.access(nativeFile);
+        await requireFiles(resources, [nativeFile]);
         const pluginFile = options.testMode ? '' : await (preparing ??= prepareOriginalAssets(options.cacheRoot, resources).finally(() => { preparing = null; }));
         if (pluginFile) {
-          await Promise.all([serviceFile, path.join(host, 'overlay_x64.dll'), path.join(host, 'overlay-helper_x64.exe')].map(file => fs.access(file)));
+          await requireFiles(resources, [serviceFile, path.join(host, 'overlay_x64.dll'), path.join(host, 'overlay-helper_x64.exe')]);
         }
         if (disposed || epoch !== generation) return snapshot();
         if (pluginFile) options.onNativeLog?.(`原版采集组件目录 ${resources}；插件缓存 ${path.dirname(pluginFile)}`);

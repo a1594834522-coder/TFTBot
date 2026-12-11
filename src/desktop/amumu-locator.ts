@@ -57,9 +57,10 @@ export async function defaultAmumuCandidates(env: NodeJS.ProcessEnv = process.en
   return list;
 }
 
-/** First valid `resources` directory: explicit override, saved choice, then installation guesses. */
-export async function locateAmumuResources(options: { override?: string; saved?: string; candidates?: () => Promise<string[]> }) {
-  for (const dir of [options.override, options.saved]) if (dir?.trim()) { const found = await normalizeAmumuDir(dir.trim()); if (found) return found; }
+/** First valid `resources` directory: explicit override, the kernel shipped inside the package,
+ * the saved choice, then installation guesses. */
+export async function locateAmumuResources(options: { override?: string; bundled?: string; saved?: string; candidates?: () => Promise<string[]> }) {
+  for (const dir of [options.override, options.bundled, options.saved]) if (dir?.trim()) { const found = await normalizeAmumuDir(dir.trim()); if (found) return found; }
   for (const dir of await (options.candidates ?? defaultAmumuCandidates)()) { const found = await normalizeAmumuDir(dir); if (found) return found; }
   return null;
 }

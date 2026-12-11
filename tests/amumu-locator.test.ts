@@ -37,6 +37,16 @@ describe('Amumu 安装目录定位', () => {
     expect(await locateAmumuResources({ candidates: async () => [path.join(root, 'missing')] })).toBeNull();
   });
 
+  it('安装包自带的内核优先于已保存目录，但环境变量仍可覆盖', async () => {
+    const bundled = await install(path.join(root, 'bundled'));
+    const saved = await install(path.join(root, 'saved'));
+    const override = await install(path.join(root, 'override'));
+    const candidates = async () => [];
+    expect(await locateAmumuResources({ bundled, saved, candidates })).toBe(bundled);
+    expect(await locateAmumuResources({ override, bundled, saved, candidates })).toBe(override);
+    expect(await locateAmumuResources({ bundled: path.join(root, 'not-shipped'), saved, candidates })).toBe(saved);
+  });
+
   it('从注册表卸载项里提取安装目录', () => {
     const output = [
       'HKEY_CURRENT_USER\\Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\3c1f-amumu',

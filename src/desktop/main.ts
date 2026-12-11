@@ -200,9 +200,11 @@ async function start() {
   async function resolveAmumu(){
     const override=nativeSmoke?undefined:process.env.TFTBOT_AMUMU_RESOURCES;
     const saved=await storage.getItem(amumuKey).catch(()=>'');
-    const found=await locateAmumuResources({override,saved});
-    if(found&&found!==saved&&!override?.trim())await storage.setItem(amumuKey,found).catch(()=>{});
-    monitor?.note('amumu-resources',{found,saved:saved||null,override:override||null});
+    // Packaged builds may ship the kernel under resources/amumu (see scripts/pack-desktop.mjs).
+    const bundled=app.isPackaged?path.join(process.resourcesPath,'amumu'):undefined;
+    const found=await locateAmumuResources({override,bundled,saved});
+    if(found&&found!==saved&&found!==bundled&&!override?.trim())await storage.setItem(amumuKey,found).catch(()=>{});
+    monitor?.note('amumu-resources',{found,bundled:found===bundled,saved:saved||null,override:override||null});
     if(!found&&!smoke&&!amumuPrompted){amumuPrompted=true;void promptAmumu();}
     return found;
   }

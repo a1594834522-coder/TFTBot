@@ -9,6 +9,45 @@ using System;
 using System.Runtime.InteropServices;
 using System.Text;
 public static class TftForeground {
+    // INPUT contains a union sized/aligned for MOUSEINPUT even for keyboard events.
+    [StructLayout(LayoutKind.Sequential)] struct Mouse {
+        public int x, y;
+        public uint data, flags, time;
+        public UIntPtr extra;
+    }
+    [StructLayout(LayoutKind.Sequential)] struct Keyboard {
+        public ushort vk, scan;
+        public uint flags, time;
+        public UIntPtr extra;
+    }
+    [StructLayout(LayoutKind.Explicit)] struct Payload {
+        [FieldOffset(0)] public Keyboard key;
+        [FieldOffset(0)] public Mouse mouse;
+    }
+    [StructLayout(LayoutKind.Sequential)] struct Input { public uint type; public Payload payload; }
+    [DllImport("user32.dll")] static extern uint SendInput(uint count, Input[] inputs, int size);
+    [DllImport("user32.dll")] static extern short GetAsyncKeyState(int key);
+    [DllImport("user32.dll")] static extern uint MapVirtualKeyW(uint key, uint mode);
+
+    public static string Reroll(long window, long expires) {
+        // Wait for the shortcut, modifiers, manual D and mouse clicks to be released.
+        foreach (int key in new int[] { 0x10, 0x11, 0x12, 0x5B, 0x5C, 0x52, 0x44, 1, 2 })
+            if (GetAsyncKeyState(key) < 0) return "busy";
+        ushort scan = (ushort)MapVirtualKeyW(0x44, 0);
+        if (scan == 0) return "failed";
+        Input down = new Input { type = 1 };
+        down.payload.key.scan = scan;
+        down.payload.key.flags = 0x0008; // KEYEVENTF_SCANCODE
+        Input up = down;
+        up.payload.key.flags |= 0x0002; // KEYEVENTF_KEYUP
+        int size = Marshal.SizeOf(typeof(Input));
+        if (DateTimeOffset.UtcNow.ToUnixTimeMilliseconds() > expires || window == 0 ||
+            GetForegroundWindow().ToInt64() != window) return "failed";
+        uint sent = SendInput(2, new Input[] { down, up }, size);
+        if (sent == 1) SendInput(1, new Input[] { up }, size);
+        return sent == 2 ? "sent" : "failed";
+    }
+
     [StructLayout(LayoutKind.Sequential)] public struct Rect { public int left, top, right, bottom; }
     [StructLayout(LayoutKind.Sequential)] public struct Point { public int x, y; }
     [DllImport("user32.dll")] public static extern bool GetClientRect(IntPtr window, out Rect bounds);
@@ -131,6 +170,12 @@ while ($null -ne ($line = [Console]::ReadLine())) {
         if ($request.action -eq 'foreground') {
             $game = Get-GameWindow
             $result = @{ id = $id; window = $game; bounds = Get-GameBounds $game }
+        } elseif ($request.action -eq 'reroll') {
+            $game = Get-GameWindow
+            $result = @{ id = $id; reroll = 'failed' }
+            if ($game -and $game -eq $request.window) {
+                $result.reroll = [TftForeground]::Reroll([long]$game, [long]$request.expires)
+            }
         } elseif ($request.action -eq 'strip') {
             $result = @{ id = $id; strip = Get-GameStrip }
         } elseif ($request.action -eq 'recognize' -and $request.png) {

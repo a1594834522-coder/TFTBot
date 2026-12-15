@@ -1,24 +1,41 @@
 import path from 'node:path';
 import {loadBattleModel,modelBoardGaps} from '../decision/battle-model';
-import {encodeBattleBoard} from '../game/battle-model-encoding';
+import {encodeBattleBoard,type BattleBoard} from '../game/battle-model-encoding';
 import {aggregateBattleForecast,emptyBattleForecast,type BattleRequest} from '../game/battle-forecast';
 
 /** Single-fight forecast only. Cross-comp decision search is archived (docs/archive/decision-assist). */
 type Work={id:number;request:BattleRequest|null};
 let runtime:Awaited<ReturnType<typeof loadBattleModel>>|null=null,loadError:string|null=null;
 let pending:Work|null=null,latest:Work|null=null,running=false;
+type BoardCheck={unknown:string[];gaps:string[]};
+let previousChecks=new Map<string,BoardCheck>();
 function evaluate({request:raw}:Work){
   const model=runtime;
   if(!raw)return emptyBattleForecast();
   if(!model)return {...emptyBattleForecast(loadError?'胜率模型加载失败：'+loadError:'胜率模型加载中'),phase:loadError?'error' as const:'loading' as const,round:raw.round,weightSource:raw.weightSource};
   try{
+    // The model caches predictions, but feature validation also encodes each
+    // board. Reuse only model facts from the previous batch, never live gaps.
+    const checks=new Map<string,BoardCheck>();
+    const check=(board:BattleBoard,side:'player'|'opponent')=>{
+      const key=side+JSON.stringify(board);
+      let result=checks.get(key)??previousChecks.get(key);
+      if(!result){
+        const {unknown}=encodeBattleBoard(board,model.lookup,side);
+        result={unknown,gaps:unknown.length?[]:modelBoardGaps(board,model.lookup)};
+      }
+      checks.set(key,result);
+      return result;
+    };
     const request:BattleRequest={...raw,targets:raw.targets.map(t=>{
       if(!t.board)return t;
-      return encodeBattleBoard(t.board,model.lookup,'opponent').unknown.length?{...t,board:null,gaps:[...t.gaps,'模型特征未覆盖']}:{...t,gaps:[...new Set([...t.gaps,...modelBoardGaps(t.board,model.lookup)])]};
+      const {unknown,gaps}=check(t.board,'opponent');
+      return unknown.length?{...t,board:null,gaps:[...t.gaps,'模型特征未覆盖']}:{...t,gaps:[...new Set([...t.gaps,...gaps])]};
     })};
-    const local=encodeBattleBoard(request.local,model.lookup,'player');
+    const local=check(request.local,'player');
+    previousChecks=checks;
     if(local.unknown.length)throw new Error('本方模型特征未覆盖：'+local.unknown.join('、'));
-    request.localGaps=[...new Set([...request.localGaps,...modelBoardGaps(request.local,model.lookup)])];
+    request.localGaps=[...new Set([...request.localGaps,...local.gaps])];
     const valid=request.targets.filter(t=>t.board),rates:Record<string,number>={};
     try{
       const result=model.predictCachedBatch(valid.map(t=>({player:request.local,opponent:t.board!})));

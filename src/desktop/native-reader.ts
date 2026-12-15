@@ -3,13 +3,13 @@ import fs from 'node:fs/promises';
 import path from 'node:path';
 import { env } from 'node:process';
 import type { RatedAugment } from '../game/metatft-augments';
-import { createOriginalRecognition, ORIGINAL_TFT_CHANNEL } from '../recognition/original-events';
+import { createOriginalRecognition, ORIGINAL_TFT_CHANNEL, SCOREBOARD_TTL_MS } from '../recognition/original-events';
 import type { ReaderStatus } from '../recognition/status';
 import { prepareOriginalAssets } from './original-assets';
 
 /** A read-only subscriber. Loading/injecting the original game provider is a separate prerequisite. */
-export function createNativeReader(onChange: (status: ReaderStatus) => void, options: { channel?: string; testMode?: boolean; cacheRoot: string; onPacket?: (payload: Uint8Array, accepted: boolean) => void; onNativeLog?: (message: string) => void }) {
-  const reducer = createOriginalRecognition();
+export function createNativeReader(onChange: (status: ReaderStatus) => void, options: { channel?: string; testMode?: boolean; cacheRoot: string; onShop?: () => void; onPacket?: (payload: Uint8Array, accepted: boolean) => void; onNativeLog?: (message: string) => void }) {
+  const reducer = createOriginalRecognition(Date.now, options.onShop);
   let process: UtilityProcess | null = null;
   let disposed = false;
   let lastFrameAt: number | null = null;
@@ -18,6 +18,7 @@ export function createNativeReader(onChange: (status: ReaderStatus) => void, opt
   let scoreboardProcess:UtilityProcess|null=null;
   let scoreboardGeneration=0,scoreboardCrashes=0;
   let scoreboardRetry:ReturnType<typeof setTimeout>|null=null;
+  let scoreboardExpiry:ReturnType<typeof setTimeout>|null=null;
   let scoreboard:NonNullable<ReaderStatus['scoreboard']>={phase:'stopped',message:'全场记牌尚未启动',frames:0,lastFrameAt:null};
   let gameBounds: ReaderStatus['gameBounds'] = null;
   let phase: ReaderStatus['phase'] = 'stopped';
@@ -38,8 +39,8 @@ export function createNativeReader(onChange: (status: ReaderStatus) => void, opt
     ? `${detail}；新版 GEP 依赖 libowgameevents.dll（旧版为 libowgameevents64.dll），请确认 Amumu 插件包完整后重连`
     : detail;
   const snapshot = (): ReaderStatus => {
-    if(scoreboard.phase==='receiving' && scoreboard.lastFrameAt!==null && Date.now()-scoreboard.lastFrameAt>12000)scoreboard={...scoreboard,phase:'waiting',message:'全场快照已过期，等待更新'};
-    return ({ phase, message, transport: 'original-native', testMode: !!options.testMode, frames, lastFrameAt, cards: reducer.view(), scoreboard:{...scoreboard}, tracker: reducer.tracker(), gameBounds });
+    if(scoreboard.phase==='receiving' && scoreboard.lastFrameAt!==null && Date.now()-scoreboard.lastFrameAt>SCOREBOARD_TTL_MS)scoreboard={...scoreboard,phase:'waiting',message:'全场快照已过期，等待更新'};
+    return ({ phase, message, transport: 'original-native', testMode: !!options.testMode, frames, lastFrameAt, cards: reducer.view(), scoreboard:{...scoreboard}, tracker: reducer.tracker(), gameBounds:gameBounds && {...gameBounds} });
   };
   /** Lifecycle changes go out immediately; data updates go through `publishSoon`. */
   const publish = () => {
@@ -64,11 +65,32 @@ export function createNativeReader(onChange: (status: ReaderStatus) => void, opt
     message = `${reason}，${Math.round(delay / 1000)} 秒后自动重连`; publish();
     restartTimer = setTimeout(() => { restartTimer = null; if (!disposed && wanted) void start(); }, delay);
   }
+  function clearScoreboard(){
+    if(scoreboardExpiry){clearTimeout(scoreboardExpiry);scoreboardExpiry=null;}
+    reducer.clearScoreboard();
+  }
+  // A silent feed has no next event to withdraw stale holdings from the HUD.
+  function scheduleExpiry(){
+    if(scoreboardExpiry)return;
+    const at=reducer.scoreboardFrameAt();
+    if(at===null)return;
+    scoreboardExpiry=setTimeout(()=>{
+      scoreboardExpiry=null;
+      const next=reducer.scoreboardFrameAt();
+      if(next===null)return;
+      if(Date.now()-next<=SCOREBOARD_TTL_MS){scheduleExpiry();return;}
+      clearScoreboard();publish();
+    },Math.max(0,at+SCOREBOARD_TTL_MS+1-Date.now()));
+  }
   function stopScoreboard(){
     if(scoreboardRetry){clearTimeout(scoreboardRetry);scoreboardRetry=null;}
     scoreboardGeneration++;const child=scoreboardProcess;scoreboardProcess=null;
-    if(child){try{child.postMessage('stop');}catch{child.kill();}const timer=setTimeout(()=>child.kill(),2000);child.once('exit',()=>clearTimeout(timer));}
-    reducer.clearScoreboard();scoreboard={phase:'stopped',message:'全场记牌已停止',frames:0,lastFrameAt:null};
+    if(child){
+      const timer=setTimeout(()=>child.kill(),2000);
+      child.once('exit',()=>clearTimeout(timer));
+      try{child.postMessage('stop');}catch{clearTimeout(timer);child.kill();}
+    }
+    clearScoreboard();scoreboard={phase:'stopped',message:'全场记牌已停止',frames:0,lastFrameAt:null};
   }
   function startScoreboard(file:string,worker:UtilityProcess,pid:number){
     stopScoreboard();const epoch=scoreboardGeneration;
@@ -88,26 +110,28 @@ export function createNativeReader(onChange: (status: ReaderStatus) => void, opt
       if(event?.type==='scoreboard-frame'){
         scoreboardFrames++;if(scoreboardFrames<=2)options.onNativeLog?.(`scoreboard-frame ${JSON.stringify(event.value).slice(0,24000)}`);
         const error=reducer.acceptScoreboard(event.value);
+        scheduleExpiry();
         if(error){scoreboard={...scoreboard,phase:'waiting',message:error};}
         else {
           scoreboardCrashes=0;
-          scoreboard={phase:'receiving',message:'正在接收全场持牌（已核对本方持牌）',frames:scoreboard.frames+1,lastFrameAt:Date.now()};
+          scoreboard={phase:'receiving',message:'正在接收全场持牌（已核对本方持牌）',frames:scoreboard.frames+1,lastFrameAt:reducer.scoreboardFrameAt()};
           const value=reducer.scoreboardCalibration(),text=JSON.stringify(value);
           if(calibrationFile && value && text!==savedCalibration){savedCalibration=text;void fs.writeFile(calibrationFile,JSON.stringify({at:Date.now(),value}),'utf8').catch(error=>options.onNativeLog?.(`scoreboard-calibration-cache ${error.message}`));}
         }
       }else if(event?.type==='scoreboard-status'){
         if(event.phase!=='receiving'){
-          if(event.phase==='error'||event.phase==='stopped')reducer.clearScoreboard();
+          if(event.phase==='error'||event.phase==='stopped')clearScoreboard();
           const detail=String(event.message);
           scoreboard={...scoreboard,phase:event.phase,message:detail.includes('UE5 object walker initialization failed')?'原版记分板模块初始化失败；全场持牌尚不可用':detail};
         }
         const next=`scoreboard-status ${event.phase}: ${event.message}`;
         if(next!==scoreboardStatus){scoreboardStatus=next;options.onNativeLog?.(next);}
+        if(event.phase==='receiving')return; // The frame already scheduled a push.
       }else return;
       publishSoon();
     });
     child.on('exit',code=>{
-      if(scoreboardProcess!==child)return;scoreboardProcess=null;reducer.clearScoreboard();
+      if(scoreboardProcess!==child)return;scoreboardProcess=null;clearScoreboard();
       // Same game process and collector: restart the scoreboard reader with backoff.
       const delay=[1000,3000,10000,30000][Math.min(scoreboardCrashes++,3)];
       scoreboard={...scoreboard,phase:'error',message:`全场记牌进程已退出 (${code})，${Math.round(delay/1000)} 秒后重试`};publish();
@@ -158,11 +182,16 @@ export function createNativeReader(onChange: (status: ReaderStatus) => void, opt
           if (process === worker && Date.now() - heard > 20000) { options.onNativeLog?.('native-reader-watchdog no heartbeat for 20s'); worker.kill(); }
         }, 5000);
         stableTimer = setTimeout(() => { if (process === worker) crashes = 0; }, 60000);
+        // Provider readiness is per game process, independent of GEP event IPC reconnects.
+        let source:{file:string;pid:number}|null=null;
         worker.on('message', event => {
           if (process !== worker) return;
           heard = Date.now();
-          if(event?.type==='scoreboard-ready'){scoreboardCrashes=0;startScoreboard(String(event.file),worker,Number(event.pid));}
-          else if(event?.type==='scoreboard-stop'){stopScoreboard();publish();}
+          if(event?.type==='scoreboard-ready'){
+            source={file:String(event.file),pid:Number(event.pid)};
+            scoreboardCrashes=0;startScoreboard(source.file,worker,source.pid);
+          }
+          else if(event?.type==='scoreboard-stop'){source=null;stopScoreboard();publish();}
           else if(event?.type==='scoreboard-invoke-result'){
             const [epoch,id]=String(event.id).split(':');
             if(Number(epoch)===scoreboardGeneration)scoreboardProcess?.postMessage({...event,type:'invoke-result',id:Number(id)});
@@ -178,10 +207,20 @@ export function createNativeReader(onChange: (status: ReaderStatus) => void, opt
             const entering = phase !== 'receiving';
             frames++; lastFrameAt = Date.now(); phase = 'receiving'; message = options.testMode ? '协议测试数据 · 非真实对局' : '正在接收原版 GEP 事件';
             if (entering) publish(); else publishSoon();
-          } else if (event?.type === 'connect') { phase = 'connected'; message = '原生 IPC 已连接，等待商店/海克斯事件'; publish(); }
+          } else if (event?.type === 'connect') {
+            phase = 'connected'; message = '原生 IPC 已连接，等待商店/海克斯事件';
+            if(source && !scoreboardProcess && !scoreboardRetry)startScoreboard(source.file,worker,source.pid);
+            else publish();
+          }
           else if (event?.type === 'disconnect') { stopScoreboard(); gameBounds = null; reducer.reset(); lastFrameAt = null; phase = 'waiting'; message = '原版采集已断开，等待重连'; publish(); }
-          else if (event?.type === 'error') { stopScoreboard(); gameBounds = null; reducer.reset(); lastFrameAt = null; phase = 'error'; message = dependencyHint(String(event.message)); publish(); }
-          else if (event?.type === 'provider-status') { if (event.reset || event.error) { stopScoreboard();gameBounds = null; reducer.reset(); lastFrameAt = null; } if (phase === 'error' && !event.error) return; if (event.error) phase = 'error'; message = dependencyHint(String(event.message)); console.log('[native-provider]', message); publish(); }
+          else if (event?.type === 'error') { source=null;stopScoreboard(); gameBounds = null; reducer.reset(); lastFrameAt = null; phase = 'error'; message = dependencyHint(String(event.message)); publish(); }
+          else if (event?.type === 'provider-status') {
+            if (event.reset || event.error) { source=null;stopScoreboard();gameBounds = null; reducer.reset(); lastFrameAt = null; }
+            if (phase === 'error' && !event.error) return;
+            if (event.error) phase = 'error';
+            else if(event.reset)phase='waiting';
+            message = dependencyHint(String(event.message)); console.log('[native-provider]', message); publish();
+          }
         });
         worker.on('exit', code => {
           if (process !== worker) return;

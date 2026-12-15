@@ -1,11 +1,12 @@
 import { app, BrowserWindow, globalShortcut, Menu, nativeImage, Tray, type Rectangle, type WebContents } from 'electron';
 import path from 'node:path';
-import { trackerShortcut } from './hud-hotkeys';
+import { rerollShortcut, trackerShortcut } from './hud-hotkeys';
+import type { createAutoReroll } from './auto-reroll';
 
 const collapsedHeight = 42;
 const maxTrackerHeight = 385;
 
-export function createLiveHud(reconnect: () => void, smoke = false, headless = false, onExpanded?: (value: boolean) => void,
+export function createLiveHud(reconnect: () => void, reroll: ReturnType<typeof createAutoReroll>, smoke = false, headless = false, onExpanded?: (value: boolean) => void,
   onDiagnostic?: (event: string, data: Record<string, unknown>) => void) {
   let disposed = false;
   /** A crashed or failed HUD renderer would otherwise stay blank over the game until restart. */
@@ -42,6 +43,8 @@ export function createLiveHud(reconnect: () => void, smoke = false, headless = f
     return window;
   }
   const tracker = layer('TFTBot · 局内记牌器');
+  tracker.webContents.on('render-process-gone', () => reroll.stop());
+  tracker.on('unresponsive', () => reroll.stop());
   const battle = layer('TFTBot · 局内评级与胜率');
   const trackerUrl = 'tftbot://app/index.html#live-tracker', battleUrl = 'tftbot://app/index.html#live-battle';
   recover(tracker, trackerUrl, 'live-tracker');
@@ -92,6 +95,7 @@ export function createLiveHud(reconnect: () => void, smoke = false, headless = f
     layout();
   }
   let tray: Tray | undefined, tooltip = '';
+  let rerollRegistered = false;
   const shortcuts: string[] = [];
   if (!smoke) {
     const bitmap = Buffer.alloc(16 * 16 * 4);
@@ -104,6 +108,7 @@ export function createLiveHud(reconnect: () => void, smoke = false, headless = f
     tray.setToolTip(`TFTBot · ${trackerShortcut} 展开记牌器 · Ctrl+Shift+F8 显隐`);
     tray.setContextMenu(Menu.buildFromTemplate([
       { label: `${trackerShortcut} 展开或收起记牌器`, enabled: false },
+      { label: `${rerollShortcut} 启停自动 D 牌`, enabled: false },
       { label: 'Ctrl+Shift+F8 显示或隐藏浮窗', enabled: false },
       { type: 'separator' },
       { label: '重新连接采集', click: reconnect },
@@ -114,9 +119,12 @@ export function createLiveHud(reconnect: () => void, smoke = false, headless = f
       else console.warn(`TFTBot could not register ${accelerator}`);
     }
     register(trackerShortcut, () => { if (activeBounds && enabled) setExpanded(!expanded); });
+    register(rerollShortcut, () => { if (activeBounds && enabled) reroll.toggle(); });
+    rerollRegistered = shortcuts.includes(rerollShortcut);
     register('CommandOrControl+Shift+F8', () => {
       if (!activeBounds) return;
       enabled = !enabled;
+      if (!enabled) reroll.stop();
       layout();
     });
   }
@@ -126,6 +134,8 @@ export function createLiveHud(reconnect: () => void, smoke = false, headless = f
   ]);
   return {
     tracker, battle, ready,
+    rerollRegistered,
+    active: () => !disposed && enabled && !!activeBounds && !tracker.isDestroyed() && tracker.isVisible(),
     owns(contents: WebContents) { return [tracker, battle].some(window => !window.isDestroyed() && contents === window.webContents); },
     send(channel: string, value: unknown) {
       for (const window of [tracker, battle]) {
@@ -152,6 +162,7 @@ export function createLiveHud(reconnect: () => void, smoke = false, headless = f
     expanded: () => expanded,
     dispose() {
       disposed = true;
+      reroll.stop();
       for (const shortcut of shortcuts) globalShortcut.unregister(shortcut);
       tray?.destroy();
     },

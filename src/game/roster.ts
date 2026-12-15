@@ -50,7 +50,7 @@ export function aggregateChampions(champs: ChampionPlacement[] | undefined): Agg
     if (!c || !c.name) continue;
     const lv = typeof c.level === 'number' ? c.level : Number(c.level) || 0;
     const copies = c.num != null && Number.isFinite(c.num) ? Math.max(0, c.num) : copiesFromLevel(lv);
-    const items = c.items ?? [c.item_1, c.item_2, c.item_3].filter((x): x is string => !!x);
+    const items = c.items?.slice() ?? [c.item_1, c.item_2, c.item_3].filter((x): x is string => !!x);
     const cur = map.get(c.name);
     if (cur) {
       cur.copies += copies;

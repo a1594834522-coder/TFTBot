@@ -15,6 +15,12 @@ const bridge: DesktopBridge = {
   readerSnapshot: () => ipcRenderer.invoke('desktop:reader:snapshot'),
   battleSnapshot:()=>ipcRenderer.invoke('desktop:battle:snapshot'),
   liveTracker: action => ipcRenderer.invoke('desktop:live-tracker',action),
+  reroll: (action, id) => ipcRenderer.invoke('desktop:reroll', action, id),
+  onReroll(handler) {
+    const listener = (_event: Electron.IpcRendererEvent, value: Parameters<typeof handler>[0]) => handler(value);
+    ipcRenderer.on('desktop:reroll:update', listener);
+    return () => { ipcRenderer.removeListener('desktop:reroll:update', listener); };
+  },
   resizeLiveTracker: height => ipcRenderer.invoke('desktop:live-tracker:resize', height),
   onLiveTracker(handler) {
     const listener = (_event: Electron.IpcRendererEvent, expanded: boolean) => handler(expanded);

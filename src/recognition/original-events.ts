@@ -1,7 +1,7 @@
 import { parseGameEvent, AugmentsPayload, type ShopPayload } from '../core/events';
 import { z } from 'zod';
 import { ChampionPlacement } from '../core/events';
-import { mapScoreboard,parseScoreboard,ScoreboardCalibration,scoreboardRosterKey } from './scoreboard';
+import { mapParsedScoreboard,parseScoreboard,ScoreboardCalibration,scoreboardRosterKey } from './scoreboard';
 import { dataset } from '../game/tft-data';
 import { bundledAugmentTiers, type RatedAugment } from '../game/metatft-augments';
 import { chineseName } from '../game/names';
@@ -94,7 +94,11 @@ const augmentChoices = (augments: RecognitionView['augments']) => ({
   augments, augmentsReady: augments.length === 3 && augments.every(card => !!card?.known && !!card.rating),
 });
 const empty = (): RecognitionView => ({ shop: [], augments: [], pickedAugment: null, shopReady: false, augmentsReady: false, level: null });
-export function createOriginalRecognition(now=Date.now) {
+export const SCOREBOARD_TTL_MS = 12000;
+// parseScoreboard emits only name, level, num and area. GEP placements, in
+// contrast, can contain arbitrary nested provider fields and need a deep copy.
+const copyArmy = (units:ChampionPlacement[]) => units.map(c=>({...c}));
+export function createOriginalRecognition(now=Date.now, onShop?: () => void) {
   let ratings = bundledRatings;
   function augment(id: string): RecognitionCard | null {
     if (!id) return null;
@@ -105,22 +109,40 @@ export function createOriginalRecognition(now=Date.now) {
   let roster: RosterEntry[] | null = null;
   let players: PlayerInfo[] | null = null;
   let revision = 0;
-  let scoreboard:PlayerInfo[]|null=null,scoreboardAt=0,rawScoreboardAt=0;
+  let cachedRevision = -1, cachedSnapshot: RosterSnapshot | null = null;
+  let scoreboard:PlayerInfo[]|null=null,rawScoreboardAt=0;
   let calibration:ScoreboardCalibration|null=null;
   let opponent='',opponentAt=0;
   const observed=new Map<string,{player:PlayerInfo;at:number}>();
-  const ownUnits=()=>board!==null&&bench!==null?[...board,...bench.map(c=>({...c,position:(c.position??0)+28}))]:null;
+  const ownUnits=()=>board!==null&&bench!==null?[...board,...bench].map(({name,level,num})=>({name,level,num})):null;
   let board: z.infer<typeof NativeCells> | null = null, bench: z.infer<typeof NativeCells> | null = null;
   function livePlayers() {
-    if(scoreboard && now()-scoreboardAt>12000){scoreboard=null;revision++;}
     if(scoreboard)return scoreboard;
-    for(const [key,v] of observed)if(now()-v.at>60000){observed.delete(key);revision++;}
     const list=[...(players??Array.from(observed.values(),v=>v.player))];
     const local=roster?.find(p=>p.is_locale || String(p.localplayer)==='1');
     if(!local || board===null && bench===null)return list.length?list:null;
     return [...list.filter(p=>!(p.summoner===local.summoner && p.tag_line===local.tag_line)),{summoner:local.summoner,tag_line:local.tag_line,is_locale:true,coverage:board!==null && bench!==null?'full' as const:'partial' as const,champions:[...(board??[]),...(bench??[]).map(c=>({...c,position:(c.position??0)+28}))]}];
   }
+  function tracker(): { revision: number; snapshot: RosterSnapshot | null } {
+    const time=now();
+    if(scoreboard && time-rawScoreboardAt>SCOREBOARD_TTL_MS){scoreboard=null;revision++;}
+    if(!scoreboard)for(const [key,v] of observed)if(time-v.at>60000){observed.delete(key);revision++;}
+    if(!roster?.length)return {revision,snapshot:null};
+    if(cachedRevision!==revision){
+      cachedSnapshot=buildSnapshot(roster,livePlayers());
+      cachedRevision=revision;
+    }
+    const source=cachedSnapshot!;
+    return {revision,snapshot:{
+      alive:source.alive,ownedByName:{...source.ownedByName},
+      players:source.players.map(p=>({...p,
+        champions:p.champions.map(c=>({...c,levels:[...c.levels],items:[...c.items]})),
+        placements:p.placements && (scoreboard ? copyArmy(p.placements) : structuredClone(p.placements)),
+      })),
+    }};
+  }
   return {
+    scoreboardFrameAt:()=>view.scoreboardPlayers ? rawScoreboardAt : null,
     clearScoreboard(){if(scoreboard||view.scoreboardPlayers){scoreboard=null;if(view.scoreboardPlayers)view={...view,scoreboardPlayers:undefined};revision++;}},
     scoreboardCalibration:()=>calibration,
     restoreScoreboardCalibration(value:unknown){const parsed=ScoreboardCalibration.safeParse(value);if(parsed.success)calibration=parsed.data;},
@@ -139,20 +161,25 @@ export function createOriginalRecognition(now=Date.now) {
       rawScoreboardAt=now();
       // A restart during a match misses the one-shot tft_roster event; keep the
       // bench-inclusive frame so the client snapshot can still count it.
-      if(!roster?.length){if(scoreboard){scoreboard=null;}revision++;return null;}
-      const result=mapScoreboard(value,roster,ownUnits(),calibration);
+      if(!roster?.length){scoreboard=null;revision++;return null;}
+      const result=mapParsedScoreboard(frame,roster,ownUnits(),calibration);
       if(!result.players){if(scoreboard){scoreboard=null;revision++;}return result.error;}
-      calibration=result.calibration;scoreboard=result.players;scoreboardAt=now();revision++;return null;
+      calibration=result.calibration;scoreboard=result.players;revision++;return null;
     },
-    view: () => structuredClone(view.scoreboardPlayers && now()-rawScoreboardAt>12000
-      ? {...view,scoreboardPlayers:undefined} : view),
+    view():RecognitionView {
+      if(!view.scoreboardPlayers)return structuredClone(view);
+      const {scoreboardPlayers,...rest}=view;
+      const rows=now()-rawScoreboardAt>SCOREBOARD_TTL_MS ? undefined :
+        scoreboardPlayers.map(p=>({index:p.index,champions:copyArmy(p.champions)}));
+      return {...structuredClone(rest),scoreboardPlayers:rows};
+    },
     setAugmentTiers(augments: readonly RatedAugment[]) {
       ratings = new Map(augments.map(card => [card.id, card.rating]));
       view = { ...view, ...augmentChoices(view.augments.map(card => augment(card?.id ?? ''))),
         pickedAugment: augment(view.pickedAugment?.id ?? '') };
     },
-    tracker: (): { revision: number; snapshot: RosterSnapshot | null } => {const snapshot=roster?.length ? buildSnapshot(roster, livePlayers()) : null;return {revision,snapshot};},
-    reset() { view = empty(); roster = null; players = null; board = null; bench = null;scoreboard=null;calibration=null;scoreboardAt=0;rawScoreboardAt=0;opponent='';observed.clear();revision++; },
+    tracker,
+    reset() { view = empty(); roster = null; players = null; board = null; bench = null;scoreboard=null;calibration=null;rawScoreboardAt=0;opponent='';observed.clear();cachedSnapshot=null;revision++; },
     /** Invalid packets cannot erase a valid frame. Empty slot packets do clear stale cards. */
     accept(payload: Uint8Array | string): boolean {
       const event = decodeOriginalInfo(payload);
@@ -199,7 +226,9 @@ export function createOriginalRecognition(now=Date.now) {
       } else if (event.key === 'tft_shop') {
         if (event.data.length > 5) return false;
         const shop = event.data.map(c => hero(c.name));
-        view = { ...view, shop, shopReady: shop.length === 5 && shop.every(c => c===null || c.known) };
+        // NumberedShop pads missing slots with ''. Only an explicit Sold confirms a purchase.
+        view = { ...view, shop, shopReady: shop.length === 5 && shop.every((c, i) => c?.known || event.data[i].name === 'Sold') };
+        onShop?.();
       } else if (event.key === 'tft_augments') {
         const augments = [event.data.augment_1, event.data.augment_2, event.data.augment_3].map(c => augment(c?.name ?? ''));
         view = { ...view, ...augmentChoices(augments) };

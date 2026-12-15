@@ -1,9 +1,12 @@
 <script setup lang="ts">
 import { computed, onMounted, onUnmounted, ref, shallowRef, watch } from 'vue';
-import { liveTracker } from '../game/live-tracker';
+import { createTrackerHoldings, trackerBook } from '../game/live-tracker';
+import { shopAvailability } from '../game/shop-availability';
+import { shopCatalog } from '../game/shop-mechanics';
 import { unitPopularity } from '../game/unit-popularity';
 import type { ReaderStatus } from '../recognition/status';
-import { trackerShortcut } from './hud-hotkeys';
+import { rerollShortcut, trackerShortcut } from './hud-hotkeys';
+import type { RerollState } from './auto-reroll';
 import { readerFreshMs } from '../game/reader-freshness';
 
 const status = shallowRef<ReaderStatus | null>(null);
@@ -16,15 +19,38 @@ const selectedId = ref('');
  * deadline; `clock` ticks every second for the "N 秒前" label alone. */
 const now = ref(Date.now());
 const clock = ref(Date.now());
-const book = computed(() => liveTracker(status.value, pinned.value, now.value));
+const readHoldings = createTrackerHoldings();
+const holdings = computed(() => readHoldings(status.value, now.value));
+const book = computed(() => trackerBook(holdings.value, pinned.value));
+const byId = computed(() => new Map(book.value.rows.map(card => [card.id, card])));
+const shopCount = computed(() => selectedId.value ? shopAvailability(status.value, selectedId.value, now.value)?.count : undefined);
+const roll = shallowRef<RerollState>({ targets: [], phase: 'idle', hits: [], message: '' });
+const active = computed(() => roll.value.phase !== 'idle');
+const targetNames = computed(() => {
+  const { targets, hits } = roll.value;
+  return [...new Set(hits.length ? hits : targets)].map(id => {
+    const count = hits.filter(hit => hit === id).length;
+    const name = byId.value.get(id)?.name ?? '未知';
+    return count > 1 ? name + ' ×' + count : name;
+  }).join('、');
+});
+const rollLabel = computed(() => {
+  const { phase, message, targets } = roll.value;
+  if (phase === 'buying') return '等你买完 · ' + targetNames.value;
+  if (phase === 'rolling') return '正在 D · ' + targetNames.value;
+  return [message, targets.length ? targetNames.value : '右键选目标'].filter(Boolean).join(' · ');
+});
+const toggleTarget = (id: string) => window.tftDesktop.reroll('target', id);
+const stopOrClear = () => window.tftDesktop.reroll(active.value ? 'stop' : 'clear');
 let deadline: ReturnType<typeof setTimeout> | undefined;
 function refresh() {
   clearTimeout(deadline); deadline = undefined;
   const value = status.value, t = Date.now(); now.value = t;
   if (!value) return;
-  const next = [value.lastFrameAt != null ? value.lastFrameAt + readerFreshMs(value) : NaN,
-    value.cards.poolHoldings ? value.cards.poolHoldings.at + 12000 : NaN].filter(d => Number.isFinite(d) && d > t);
-  if (next.length) deadline = setTimeout(refresh, Math.min(...next) - t + 1);
+  const boundary = (at: number, ttl: number) => at > t ? Math.ceil(at) : Math.floor(at + ttl) + 1;
+  const next = [value.lastFrameAt != null ? boundary(value.lastFrameAt, readerFreshMs(value)) : NaN,
+    value.cards.poolHoldings ? boundary(value.cards.poolHoldings.at, 12000) : NaN].filter(d => Number.isFinite(d) && d > t);
+  if (next.length) deadline = setTimeout(refresh, Math.min(...next) - t);
 }
 watch(status, refresh);
 const popularity = unitPopularity();
@@ -37,46 +63,24 @@ function readOrder() {
 }
 const order = ref<string[]>(readOrder());
 const dragId = ref('');
-/** 置顶优先，其次自定义拖动顺序，最后按 MetaTFT 阵容出场率。 */
+// Only user actions change rank. Keep live counts and shop updates out of this sort.
 const ranked = computed(() => {
   const rank = new Map(order.value.map((id, index) => [id, index]));
+  const pins = new Set(pinned.value);
   const fallback = (id: string) => rank.get(id) ?? Number.MAX_SAFE_INTEGER;
-  return book.value.rows.map((card, index) => ({ card, index })).sort((a, b) =>
-    Number(b.card.tracked) - Number(a.card.tracked)
-    || (fallback(a.card.id) === fallback(b.card.id) ? 0 : fallback(a.card.id) - fallback(b.card.id))
-    || (popularity.get(b.card.id) ?? 0) - (popularity.get(a.card.id) ?? 0)
-    || a.index - b.index).map(entry => entry.card);
+  return shopCatalog.map(card => card.character_id).sort((a, b) =>
+    Number(pins.has(b)) - Number(pins.has(a)) || fallback(a) - fallback(b)
+    || (popularity.get(b) ?? 0) - (popularity.get(a) ?? 0));
 });
-const filtered = computed(() => ranked.value.filter(card => card.cost === cost.value));
-type Row = ReturnType<typeof liveTracker>['rows'][number];
-type StableRow = Row & { value: number | string };
-/** Display cache: keep the previous row object and value unless the number,
- * pin state or name actually changed. `v-memo` then skips unchanged cards. */
-const stable = ref<StableRow[]>([]);
-function syncRows() {
-  const previous = new Map(stable.value.map(row => [row.id, row]));
-  const next = filtered.value.map(card => {
-    const value = book.value.hasHoldings ? card.others : '—';
-    const old = previous.get(card.id);
-    return old && old.value === value && old.tracked === card.tracked && old.name === card.name && old.contest === card.contest ? old : { ...card, value };
-  });
-  if (next.length !== stable.value.length || next.some((row, index) => row !== stable.value[index])) stable.value = next;
-}
-let syncTimer: ReturnType<typeof setTimeout> | undefined;
-function scheduleSync() {
-  if (syncTimer) return;
-  syncTimer = setTimeout(() => { syncTimer = undefined; syncRows(); }, 300);
-}
-watch(filtered, scheduleSync, { flush: 'post' });
-// User actions (cost filter, pin, reorder) apply at once; only pushed game updates are throttled.
-watch([pinned, order], () => { if (syncTimer) { clearTimeout(syncTimer); syncTimer = undefined; } syncRows(); }, { flush: 'post' });
+const costsById = new Map(shopCatalog.map(card => [card.character_id, card.cost]));
+const visibleIds = computed(() => ranked.value.filter(id => costsById.get(id) === cost.value));
+const filtered = computed(() => visibleIds.value.map(id => byId.value.get(id)!));
+watch(expanded, () => { dragId.value = ''; });
 function selectCost(tier: (typeof costs)[number]) {
   if (cost.value === tier) return;
   cost.value = tier;
   selectedId.value = '';
   dragId.value = '';
-  if (syncTimer) { clearTimeout(syncTimer); syncTimer = undefined; }
-  syncRows();
 }
 function dragStart(id: string, event: DragEvent) {
   dragId.value = id;
@@ -86,7 +90,7 @@ function dropOn(id: string) {
   const source = dragId.value;
   dragId.value = '';
   if (!source || source === id) return;
-  const current = ranked.value.map(card => card.id);
+  const current = ranked.value;
   const next = [...order.value.filter(value => current.includes(value)), ...current.filter(value => !order.value.includes(value))];
   const from = next.indexOf(source), to = next.indexOf(id);
   if (from < 0 || to < 0) return;
@@ -95,7 +99,7 @@ function dropOn(id: string) {
   order.value = next;
   localStorage.setItem(ORDER_KEY, JSON.stringify(next));
 }
-const selected = computed(() => book.value.rows.find(card => card.id === selectedId.value));
+const selected = computed(() => byId.value.get(selectedId.value));
 const trackerStatus = computed(() => {
   const { error, complete, hasHoldings, boardOnly, benches, alive } = book.value;
   if (error) return error;
@@ -143,13 +147,14 @@ const off: Array<() => void> = [];
 let timer: ReturnType<typeof setInterval> | undefined;
 onMounted(async () => {
   off.push(window.tftDesktop.onReader(value => { status.value = value; }),
+    window.tftDesktop.onReroll(value => { roll.value = value; }),
     window.tftDesktop.onLiveTracker(value => { expanded.value = value; }));
   timer = setInterval(() => { clock.value = Date.now(); }, 1000);
+  roll.value = await window.tftDesktop.reroll('snapshot');
   status.value = await window.tftDesktop.readerSnapshot();
   expanded.value = await window.tftDesktop.liveTracker('snapshot');
-  syncRows();
 });
-onUnmounted(() => { off.forEach(dispose => dispose()); clearInterval(timer); clearTimeout(deadline); if (syncTimer) clearTimeout(syncTimer); });
+onUnmounted(() => { off.forEach(dispose => dispose()); clearInterval(timer); clearTimeout(deadline); });
 </script>
 
 <template>
@@ -157,7 +162,8 @@ onUnmounted(() => { off.forEach(dispose => dispose()); clearInterval(timer); cle
     <div ref="toolbar" class="tracker-toolbar">
       <header>
         <strong>记牌器</strong>
-        <span v-if="!expanded && (book.error || (!book.complete && book.hasHoldings))" class="coverage" :title="trackerStatus">{{ trackerStatus }}</span>
+        <span v-if="!expanded && (active || roll.message)" class="compact-roll" :data-phase="roll.phase">{{ rerollShortcut }} · {{ rollLabel }}</span>
+        <span v-else-if="!expanded && (book.error || (!book.complete && book.hasHoldings))" class="coverage" :title="trackerStatus">{{ trackerStatus }}</span>
         <span v-else-if="!expanded && !book.focus.length">{{ trackerShortcut }} 展开</span>
         <div v-if="!expanded" class="quick-list">
           <span v-for="card in book.focus" :key="card.id" :data-tracked-unit="card.id">
@@ -169,6 +175,12 @@ onUnmounted(() => { off.forEach(dispose => dispose()); clearInterval(timer); cle
           <button class="collapse" type="button" @click="collapse">收起 {{ trackerShortcut }}</button>
         </template>
       </header>
+      <div v-if="expanded" class="roll-bar" :data-phase="roll.phase">
+        <strong>自动 D</strong>
+        <span role="status" :title="rollLabel">{{ rollLabel }}</span>
+        <span class="shortcut">{{ rerollShortcut }}{{ active ? '' : ' 启动' }}</span>
+        <button v-if="roll.targets.length" type="button" @click="stopOrClear">{{ active ? '停止' : '清空' }}</button>
+      </div>
       <nav v-if="expanded" aria-label="费用筛选">
         <button v-for="tier in costs" :key="tier" type="button" :aria-pressed="cost === tier" @click="selectCost(tier)">
           {{ tier }}费
@@ -178,25 +190,30 @@ onUnmounted(() => { off.forEach(dispose => dispose()); clearInterval(timer); cle
     <template v-if="expanded">
       <div :key="cost" class="grid-scroll">
         <div ref="grid" class="grid">
-          <button v-for="card in stable" :key="card.id" v-memo="[card.value, card.tracked, card.name, card.contest, selectedId === card.id, dragId === card.id]" :data-tracker-unit="card.id" class="entry" type="button"
+          <button v-for="card in filtered" :key="card.id" v-memo="[book.hasHoldings, card.others, card.tracked, card.name, card.contest, selectedId === card.id, dragId === card.id, roll.targets.includes(card.id)]" :data-tracker-unit="card.id" class="entry" type="button"
                   draggable="true" :class="[{ dragging: dragId === card.id }, card.contest && 'contest-' + card.contest]" :data-contest="card.contest ?? undefined"
-                  @dragstart="dragStart(card.id, $event)" @dragover.prevent @drop.prevent="dropOn(card.id)"
-                  :aria-pressed="selectedId === card.id" :title="card.name" @click="selectedId = card.id">
+                  @dragstart="dragStart(card.id, $event)" @dragend="dragId = ''" @dragover.prevent @drop.prevent="dropOn(card.id)"
+                  :aria-pressed="selectedId === card.id" :title="card.name + ' · 右键切换自动 D 目标'" @click="selectedId = card.id" @contextmenu.prevent="toggleTarget(card.id)">
             <img :src="'./champions/'+card.id+'.png'" alt="" />
-            <span class="name">{{ card.name }}</span><b>{{ card.value }}</b>
+            <span class="name">{{ card.name }}</span><b>{{ book.hasHoldings ? card.others : '—' }}</b>
             <span v-if="card.tracked" class="pin-mark" aria-label="已置顶">◆</span>
+            <span v-if="roll.targets.includes(card.id)" class="roll-mark" aria-label="自动 D 目标">D</span>
           </button>
         </div>
       </div>
       <section v-if="selected" ref="detail" class="detail" data-live-tracker-detail>
         <div class="detail-heading">
           <strong>{{ selected.name }}</strong>
-          <span>自有 {{ selected.own }} · 他人{{ book.complete ? '已拿' : '已见' }} {{ book.hasHoldings ? selected.others : '待同步' }}</span>
+          <span v-if="book.hasHoldings">自有 {{ selected.own }} · 他人{{ book.complete ? '已拿' : '已见' }} {{ selected.others }}</span>
+          <span v-else>自有 待同步 · 他人 待同步</span>
           <button type="button" :disabled="!selected.tracked && pinned.length >= 6" @click="togglePin(selected.id)">
             {{ selected.tracked ? '取消置顶' : '置顶' }}
           </button>
+          <button type="button" data-roll-target :aria-pressed="roll.targets.includes(selected.id)" @click="toggleTarget(selected.id)">
+            {{ roll.targets.includes(selected.id) ? '移出自动 D' : '加入自动 D' }}
+          </button>
         </div>
-        <span v-if="selected.availability">当前商店 {{ selected.availability.count }} 张</span>
+        <span v-if="shopCount">当前商店 {{ shopCount }} 张</span>
         <span v-for="holder in selected.holders.filter(h => !h.local)" :key="holder.id">{{ holder.name }} ×{{ holder.copies }}</span>
       </section>
     </template>
@@ -217,6 +234,16 @@ button{color:inherit;background:#ffffff0a;border:1px solid #ffffff16;border-radi
 button:hover,button[aria-pressed=true]{background:#cfb37729;border-color:#cfb37777}
 button:disabled{opacity:.45}
 .collapse{margin-left:auto}
+.roll-bar{display:flex;align-items:center;gap:8px;height:28px;padding:0 8px;margin:0 10px 7px;border-radius:4px;font-size:11px;background:#ffffff09;color:#e1d6c2}
+.roll-bar strong{color:#ffdf9b}
+.roll-bar [role=status],.compact-roll{min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.roll-bar [role=status]{flex:1}
+.roll-bar .shortcut{color:#bdb29f}
+.roll-bar button{padding:2px 7px}
+[data-phase=rolling]{color:#a6e8b6}
+[data-phase=buying]{color:#ffdf9b;background:#c9903726}
+.compact-roll{flex:0 0 auto;max-width:68%;padding:3px;border-radius:3px}
+.roll-mark{position:absolute;bottom:1px;left:2px;background:#98e1cd;color:#152a23;border-radius:3px;font:bold 10px/13px sans-serif;width:13px;text-align:center}
 nav{padding:0 10px 7px;display:flex;gap:5px}
 .grid-scroll{flex:1;min-height:0;overflow:auto}
 .grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:4px;align-content:start;min-height:36px;padding:0 10px 8px}
@@ -233,5 +260,5 @@ nav{padding:0 10px 7px;display:flex;gap:5px}
 .detail{flex:none;display:flex;align-items:center;flex-wrap:wrap;gap:5px 10px;padding:8px 10px;border-top:1px solid #ffffff16;color:#cbc1b4;min-height:36px;font-size:11px}
 .detail-heading{display:flex;align-items:center;gap:9px;width:100%}
 .detail-heading strong{color:#f5efe3;font-size:13px}
-.detail-heading button{margin-left:auto}
+.detail-heading button:first-of-type{margin-left:auto}
 </style>

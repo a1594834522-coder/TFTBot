@@ -8,14 +8,18 @@ import GameAnchors from './GameAnchors.vue';
 const status = shallowRef<ReaderStatus | null>(null);
 const forecast = shallowRef<BattleForecast | null>(null);
 const hasAugments = computed(() => status.value?.phase === 'receiving' && status.value.cards.augments.some(Boolean));
+const viewport = shallowRef({ width: innerWidth, height: innerHeight });
+function onResize() { viewport.value = { width: innerWidth, height: innerHeight }; }
 const shop = computed(() => {
   const { rerollSlots, gameBounds } = status.value ?? {};
   if (!rerollSlots?.length || hasAugments.value) return;
-  const { width, height } = gameBounds ?? { width: innerWidth, height: innerHeight };
+  const { width, height } = gameBounds ?? viewport.value;
   return { width, height, highlightedSlots: rerollSlots };
 });
 const off: Array<() => void> = [];
 onMounted(async () => {
+  window.addEventListener('resize', onResize);
+  off.push(() => window.removeEventListener('resize', onResize));
   off.push(window.tftDesktop.onReader(value => { status.value = value; }),
     window.tftDesktop.onBattle(value => { forecast.value = value; }));
   status.value = await window.tftDesktop.readerSnapshot();

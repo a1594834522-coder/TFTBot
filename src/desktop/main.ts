@@ -192,8 +192,23 @@ async function runLiveHudSmoke(hud: ReturnType<typeof createLiveHud>, forecast: 
   const target = offer.find(card => card && shopCatalog.some(hero => hero.character_id === card.id));
   if (!target) throw new Error('缺少商店高亮测试英雄');
   const toggleTarget = () => readTracker(`window.tftDesktop.reroll('target', ${JSON.stringify(target.id)})`);
-  setSmokeOverlay(false, false);
   await toggleTarget();
+  await wait();
+  const shopAligned = await readBattle(`(() => {
+    const cells = Array.from(document.querySelectorAll('.shop-target-outlines > div'));
+    const opponent = document.querySelector('[data-player-winrate]');
+    if (cells.length !== 5 || !opponent || opponent.classList.contains('strip')) return false;
+    if (Math.abs(innerWidth / innerHeight - 16 / 9) > .005) return true;
+    const scale = innerHeight / 1440;
+    return cells.every((cell, i) => {
+      const box = cell.getBoundingClientRect();
+      const x = innerWidth / 2 + ([729, 998, 1268, 1537, 1806][i] - 1280) * scale;
+      return Math.abs(box.left - x) <= 1 && Math.abs(box.right - x - 260 * scale) <= 1 &&
+        Math.abs(box.top - 1235 * scale) <= 1 && Math.abs(box.bottom - 1435 * scale) <= 1;
+    });
+  })()`);
+  if (!shopAligned) throw new Error('普通对局的商店五格未对齐或对手胜率被遮挡');
+  setSmokeOverlay(false, false);
   await wait();
   const highlights = await readBattle(`Array.from(document.querySelectorAll('[data-shop-highlight]'), el => {
     const rect = el.getBoundingClientRect();

@@ -7,7 +7,8 @@ const layout = computed(() => {
   if (!props.shop) return;
   const cards = props.status?.cards;
   // A mid-round restart may receive the single-player board before the round.
-  const tockers = cards?.tockers ?? (cards?.scoreboardPlayers?.length === 1 &&
+  const tockers = cards?.tockers ?? (!cards?.round && !props.status?.opponentVision?.rows.length &&
+    cards?.scoreboardPlayers?.length === 1 &&
     cards.scoreboardPlayers[0].index === 0 && !props.status?.tracker?.snapshot?.players.some(p => !p.isLocal));
   return shopOverlayLayout(props.shop.width, props.shop.height, tockers);
 });

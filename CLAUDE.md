@@ -73,7 +73,7 @@ npm run metatft:sync      # 更新 MetaTFT 阵容 / 前期快照（需先 npx vi
 
 - **智能建议已移除。** 2026-10-21 暂停，2026-12-04 从代码树删除：阵容推荐、早期留牌、自动过渡、`direction-*`、`strategic-*`、`search-holds` 等。恢复点见 `docs/archive/decision-assist/README.md`。**没有重新讨论之前，不要恢复任何跨阵容的自动决策。**
 - 局内版启动后驻留托盘。记牌器支持按费用查牌和置顶单个棋子，胜率按对手头像显示。
-- 局内记牌器可单独选择自动 D 目标，Ctrl+Alt+R 启停。主进程 `auto-reroll.ts` 检查原生商店，借助 `leaderboard-reader.ps1` 在前台游戏发送单次 D。命中后等待手动买完，不自动买牌、装备或摆位。
+- 局内记牌器可单独选择自动 D 目标，Alt+R 启停。主进程 `auto-reroll.ts` 检查原生商店，借助 `leaderboard-reader.ps1` 在前台游戏发送单次 D。命中后等待手动买完，不自动买牌、装备或摆位。
 - 发布说明和文档要把“工程验证”和“实战/排位收益”分开写，不能宣称能上分。
 
 ## 数据（`data/`）

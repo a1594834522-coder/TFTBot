@@ -13,6 +13,33 @@ const catalog = new Set(shopCatalog.map(card => card.character_id));
 const minPressGapMs = 250, settleMs = 100, busyRetryMs = 12, responseMs = 2500;
 type Shop = Array<string | null>;
 
+function shopFeedReady(status: ReaderStatus, now: number) {
+  if (status.transport !== 'original-native' || status.phase !== 'receiving') return false;
+  if (freshReader(status, now)) return true;
+  // Tockers preparation can sit idle with no game deltas. The native reader
+  // still reports the game window every 500 ms. Each D still needs a new offer.
+  const { cards, nativeWindowAt, lastFrameAt, scoreboard } = status;
+  if (!status.gameBounds || nativeWindowAt === undefined || now < nativeWindowAt || now - nativeWindowAt > 1500 ||
+    lastFrameAt === null || !Number.isFinite(lastFrameAt) || lastFrameAt > now ||
+    cards.shopVisible === false || cards.tockers === false) return false;
+  if (cards.tockers && cards.shopVisible) return true;
+  // A mid-round reconnect may miss both one-shot events. Only accept a live
+  // single-player board that has kept updating since this session's shop frame.
+  const players = cards.scoreboardPlayers;
+  return (!cards.round || cards.tockers === true) && !status.tracker?.snapshot?.players.some(p => !p.isLocal) &&
+    players?.length === 1 && players[0].index === 0 && scoreboard?.phase === 'receiving' &&
+    scoreboard.frames >= 2 && scoreboard.lastFrameAt !== null && scoreboard.lastFrameAt > lastFrameAt &&
+    now >= scoreboard.lastFrameAt && now - scoreboard.lastFrameAt <= 5000;
+}
+
+/** Keep slot positions (including duplicates) even when auto D is off. */
+export function rerollShopSlots(status: ReaderStatus, targets: readonly string[]) {
+  const { cards } = status;
+  if (!targets.length || !shopFeedReady(status, Date.now()) || cards.shopVisible === false ||
+    cards.augments.some(Boolean) || cards.shop.length !== 5) return [];
+  return cards.shop.flatMap((card, i) => card?.known && targets.includes(card.id) ? [i] : []);
+}
+
 /** Only the main-process hotkey can start a run. The renderer can edit targets or stop. */
 export function createAutoReroll(
   read: () => ReaderStatus,
@@ -73,7 +100,10 @@ export function createAutoReroll(
       let delay = 100;
       const status = read(), now = Date.now(), cards = status.cards;
       if (!foreground()) return stop('游戏不在前台');
-      if (status.testMode || status.transport !== 'original-native' || !freshReader(status, now)) return stop('原生采集未就绪');
+      if (!cards.shop.length && (status.phase === 'connected' || status.phase === 'receiving')) {
+        return stop('等商店更新后再按快捷键');
+      }
+      if (status.testMode || !shopFeedReady(status, now)) return stop('原生采集未就绪');
       if (status.tracker?.snapshot?.players.some(p => p.isLocal && p.health <= 0)) return stop('对局已结束');
       if (round !== cards.round) return stop('回合已切换');
       if (cards.shopVisible === false || cards.augments.some(Boolean)) return stop('商店已隐藏');

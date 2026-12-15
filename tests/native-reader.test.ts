@@ -101,6 +101,11 @@ describe('独立原生采集子进程生命周期', () => {
     await reader.start();
     workers[0].emit('message', {type:'window-bounds',bounds:{x:10,y:20,width:1920,height:1080}});
     expect(reader.snapshot().gameBounds?.width).toBe(1920);
+    const previous = reader.snapshot().nativeWindowAt!;
+    const clock = vi.spyOn(Date, 'now').mockReturnValue(previous + 500);
+    workers[0].emit('message', {type:'window-bounds',bounds:{x:10,y:20,width:1920,height:1080}});
+    expect(reader.snapshot().nativeWindowAt).toBe(previous + 500);
+    clock.mockRestore();
     reader.snapshot().gameBounds!.width = 1;
     expect(reader.snapshot().gameBounds?.width).toBe(1920);
     workers[0].emit('message', frame('tft_roster', [{summoner:'甲',health:100}]));
@@ -110,6 +115,7 @@ describe('独立原生采集子进程生命周期', () => {
     expect(reader.snapshot().phase).toBe('waiting');
     expect(reader.snapshot().tracker?.snapshot).toBeNull();
     expect(reader.snapshot().gameBounds).toBeNull();
+    expect(reader.snapshot().nativeWindowAt).toBeUndefined();
     workers[0].emit('message', {type:'window-bounds',bounds:{x:0,y:0,width:-1,height:1080}});
     expect(reader.snapshot().gameBounds).toBeNull();
     await reader.dispose();

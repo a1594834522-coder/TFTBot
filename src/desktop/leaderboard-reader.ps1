@@ -9,23 +9,14 @@ using System;
 using System.Runtime.InteropServices;
 using System.Text;
 public static class TftForeground {
-    // INPUT contains a union sized/aligned for MOUSEINPUT even for keyboard events.
-    [StructLayout(LayoutKind.Sequential)] struct Mouse {
-        public int x, y;
-        public uint data, flags, time;
-        public UIntPtr extra;
+    [StructLayout(LayoutKind.Sequential)] struct GuiThreadInfo {
+        public uint size, flags;
+        public IntPtr active, focus, capture, menuOwner, moveSize, caret;
+        public Rect caretBounds;
     }
-    [StructLayout(LayoutKind.Sequential)] struct Keyboard {
-        public ushort vk, scan;
-        public uint flags, time;
-        public UIntPtr extra;
-    }
-    [StructLayout(LayoutKind.Explicit)] struct Payload {
-        [FieldOffset(0)] public Keyboard key;
-        [FieldOffset(0)] public Mouse mouse;
-    }
-    [StructLayout(LayoutKind.Sequential)] struct Input { public uint type; public Payload payload; }
-    [DllImport("user32.dll")] static extern uint SendInput(uint count, Input[] inputs, int size);
+    [DllImport("user32.dll")] static extern bool GetGUIThreadInfo(uint thread, ref GuiThreadInfo info);
+    [DllImport("user32.dll", ExactSpelling=true, SetLastError=true)]
+    static extern bool PostMessageW(IntPtr hwnd, uint message, UIntPtr key, IntPtr data);
     [DllImport("user32.dll")] static extern short GetAsyncKeyState(int key);
     [DllImport("user32.dll")] static extern uint MapVirtualKeyW(uint key, uint mode);
 
@@ -33,19 +24,33 @@ public static class TftForeground {
         // Wait for the shortcut, modifiers, manual D and mouse clicks to be released.
         foreach (int key in new int[] { 0x10, 0x11, 0x12, 0x5B, 0x5C, 0x52, 0x44, 1, 2 })
             if (GetAsyncKeyState(key) < 0) return "busy";
-        ushort scan = (ushort)MapVirtualKeyW(0x44, 0);
-        if (scan == 0) return "failed";
-        Input down = new Input { type = 1 };
-        down.payload.key.scan = scan;
-        down.payload.key.flags = 0x0008; // KEYEVENTF_SCANCODE
-        Input up = down;
-        up.payload.key.flags |= 0x0002; // KEYEVENTF_KEYUP
-        int size = Marshal.SizeOf(typeof(Input));
-        if (DateTimeOffset.UtcNow.ToUnixTimeMilliseconds() > expires || window == 0 ||
-            GetForegroundWindow().ToInt64() != window) return "failed";
-        uint sent = SendInput(2, new Input[] { down, up }, size);
-        if (sent == 1) SendInput(1, new Input[] { up }, size);
-        return sent == 2 ? "sent" : "failed";
+        IntPtr game = new IntPtr(window);
+        GuiThreadInfo gui = new GuiThreadInfo { size = (uint)Marshal.SizeOf(typeof(GuiThreadInfo)) };
+        if (window == 0 || !GetGUIThreadInfo(0, ref gui) || gui.active != game || gui.focus != game ||
+            gui.menuOwner != IntPtr.Zero || gui.moveSize != IntPtr.Zero) return "failed";
+        const uint vkD = 0x44, keyDown = 0x100, keyUp = 0x101;
+        uint scan = MapVirtualKeyW(vkD, 0);
+        if (scan == 0 || scan > 255) return "failed";
+        // One press, the mapped scan code, then previous-state and transition bits on release.
+        int down = (int)(scan << 16) | 1;
+        int up = down | unchecked((int)0xc0000000);
+        if (DateTimeOffset.UtcNow.ToUnixTimeMilliseconds() > expires || GetForegroundWindow() != game) return "failed";
+        // Address both messages to the same focused game window. Never retry a key-down:
+        // only a changed five-slot offer can acknowledge a refresh.
+        if (!PostMessageW(game, keyDown, (UIntPtr)vkD, new IntPtr(down))) {
+            int error = Marshal.GetLastWin32Error();
+            Console.Error.WriteLine("reroll key-down failed win32=" + error);
+            return "failed";
+        }
+        bool released;
+        try {
+            System.Threading.Thread.Sleep(60);
+        } finally {
+            released = PostMessageW(game, keyUp, (UIntPtr)vkD, new IntPtr(up));
+            if (!released) released = PostMessageW(game, keyUp, (UIntPtr)vkD, new IntPtr(up));
+        }
+        if (!released) Console.Error.WriteLine("reroll key-up failed win32=" + Marshal.GetLastWin32Error());
+        return released ? "sent" : "failed";
     }
 
     [StructLayout(LayoutKind.Sequential)] public struct Rect { public int left, top, right, bottom; }
@@ -162,6 +167,8 @@ function Get-GameStrip {
     }
 }
 
+$principal = [Security.Principal.WindowsPrincipal]::new([Security.Principal.WindowsIdentity]::GetCurrent())
+[Console]::Error.WriteLine("keyboard worker pid=$PID admin=" + $principal.IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator))
 while ($null -ne ($line = [Console]::ReadLine())) {
     $id = $null
     try {

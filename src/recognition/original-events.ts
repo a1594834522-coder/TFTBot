@@ -22,6 +22,7 @@ export interface RecognitionView {
   level?: number | null;
   stage?:number|null;
   round?:string|null;
+  tockers?: boolean;
   shopVisible?:boolean;
   pickedAugments?:string[];
   pickedAugmentsComplete?:boolean;
@@ -43,7 +44,7 @@ const NativeXP = z.object({xp_level:NativeInteger.pipe(z.number().min(1).max(11)
 const NativeItemBenches=z.array(z.object({summoner:z.string().max(200),tag_line:z.string().max(100),bench_items:z.array(z.object({name:z.string().min(1).max(200),count:NativeInteger.pipe(z.number().max(100))})).max(100)})).max(8);
 const NativeCells = z.record(z.string().regex(/^cell_\d+$/),ChampionPlacement).transform(v=>Object.entries(v).filter(([,c])=>c.name && c.name!=='Sold' && !isGeneratedUnit(c.name)).map(([key,c])=>({...c,position:Number(key.slice(5))-1})));
 const CombatCells=z.record(z.string().regex(/^cell_\d+$/),ChampionPlacement).transform(v=>Object.entries(v).filter(([,c])=>c.name&&c.name!=='Sold').map(([key,c])=>({...c,position:Number(key.slice(5))-1,area:'board' as const})));
-type OriginalRecognizedEvent = {key:'tft_gold';data:number}|{key:'tft_item_bench';data:z.infer<typeof NativeItemBenches>}|{key:'tft_round';data:string}|{key:'tft_shop_visible';data:boolean}|{key:'tft_opp';data:string}|{key:'tft_board_opponent';data:z.infer<typeof NativeCells>;combatData?:ChampionPlacement[]}| {key:'tft_xp';data:z.infer<typeof NativeXP>} | {key:'tft_board'|'tft_bench';data:z.infer<typeof NativeCells>;combatData?:ChampionPlacement[]} | { key: 'tft_roster'; data: RosterEntry[] } | { key: 'players_info'; data: PlayerInfo[] } | { key: 'tft_shop'; data: ShopPayload } | { key: 'tft_augments'; data: z.infer<typeof AugmentsPayload> } | { key: 'tft_picked_augment'; data: string;all?:string[] };
+type OriginalRecognizedEvent = {key:'tft_gold';data:number}|{key:'tft_item_bench';data:z.infer<typeof NativeItemBenches>}|{key:'tft_round';data:string;tockers:boolean}|{key:'tft_shop_visible';data:boolean}|{key:'tft_opp';data:string}|{key:'tft_board_opponent';data:z.infer<typeof NativeCells>;combatData?:ChampionPlacement[]}| {key:'tft_xp';data:z.infer<typeof NativeXP>} | {key:'tft_board'|'tft_bench';data:z.infer<typeof NativeCells>;combatData?:ChampionPlacement[]} | { key: 'tft_roster'; data: RosterEntry[] } | { key: 'players_info'; data: PlayerInfo[] } | { key: 'tft_shop'; data: ShopPayload } | { key: 'tft_augments'; data: z.infer<typeof AugmentsPayload> } | { key: 'tft_picked_augment'; data: string;all?:string[] };
 export function decodeOriginalInfo(payload: Uint8Array | string): OriginalRecognizedEvent | null {
   try {
     const text = typeof payload === 'string' ? payload : new TextDecoder('utf-8', { fatal: true }).decode(payload);
@@ -64,7 +65,9 @@ export function decodeOriginalInfo(payload: Uint8Array | string): OriginalRecogn
     if(packet.key==='tft_round'){
       let raw:unknown=packet.value;try{raw=JSON.parse(packet.value);}catch{}
       const round=typeof raw==='string'?raw:(raw as any)?.stage;
-      return typeof round==='string' && /^[1-9]-[1-9]$/.test(round)?{key:'tft_round',data:round}:null;
+      if (typeof round !== 'string' || !/^[1-9]-[1-9]$/.test(round)) return null;
+      const type = raw && typeof raw === 'object' && 'round_type' in raw ? raw.round_type : undefined;
+      return { key: 'tft_round', data: round, tockers: typeof type === 'string' && /^DA_Tockers19_Round\d+$/.test(type) };
     }
     if (['tft_xp','tft_board','tft_bench','tft_board_opponent'].includes(packet.key)) { const schema=packet.key==='tft_xp'?NativeXP:NativeCells;const raw=JSON.parse(packet.value),result=schema.safeParse(raw);const combat=['tft_board','tft_board_opponent'].includes(packet.key)?CombatCells.safeParse(raw):null;return result.success?{key:packet.key,data:result.data,...(combat?.success?{combatData:combat.data}:{})} as OriginalRecognizedEvent:null; }
     if(packet.key==='tft_opp') {let data=packet.value;try{data=JSON.parse(data);}catch{}return typeof data==='string'?{key:'tft_opp',data}:null;}
@@ -106,6 +109,7 @@ export function createOriginalRecognition(now=Date.now, onShop?: () => void) {
     return { id, name: name === '名称待更新' ? '未识别海克斯' : name, known: name !== '名称待更新', rating: ratings.get(id) };
   }
   let view = empty();
+  let fullOfferAt: number | undefined;
   let roster: RosterEntry[] | null = null;
   let players: PlayerInfo[] | null = null;
   let revision = 0;
@@ -179,7 +183,7 @@ export function createOriginalRecognition(now=Date.now, onShop?: () => void) {
         pickedAugment: augment(view.pickedAugment?.id ?? '') };
     },
     tracker,
-    reset() { view = empty(); roster = null; players = null; board = null; bench = null;scoreboard=null;calibration=null;rawScoreboardAt=0;opponent='';observed.clear();cachedSnapshot=null;revision++; },
+    reset() { view = empty(); fullOfferAt = undefined; roster = null; players = null; board = null; bench = null;scoreboard=null;calibration=null;rawScoreboardAt=0;opponent='';observed.clear();cachedSnapshot=null;revision++; },
     /** Invalid packets cannot erase a valid frame. Empty slot packets do clear stale cards. */
     accept(payload: Uint8Array | string): boolean {
       const event = decodeOriginalInfo(payload);
@@ -190,7 +194,12 @@ export function createOriginalRecognition(now=Date.now, onShop?: () => void) {
       else if(event.key==='tft_shop_visible'){view={...view,shopVisible:event.data};}
       else if(event.key==='tft_round'){
         const changed=!!view.round && view.round!==event.data;
-        view={...view,round:event.data,stage:Number(event.data[0]),...(changed?{shop:[],shopReady:false}:{})};
+        // Tockers can deliver the new five-card shop just before the round event.
+        const offerAge = fullOfferAt === undefined ? Infinity : now() - fullOfferAt;
+        const earlyOffer = event.tockers && offerAge >= 0 && offerAge <= 250;
+        if (changed && !earlyOffer) view = { ...view, shop: [], shopReady: false };
+        if (changed || !view.round) fullOfferAt = undefined;
+        view = { ...view, round: event.data, stage: Number(event.data[0]), tockers: event.tockers };
       }
       else if(event.key==='tft_board_opponent'){
         const r=now()-opponentAt<=15000?roster?.find(p=>`${p.summoner}#${p.tag_line}`===opponent && p.health>0):null;
@@ -203,7 +212,7 @@ export function createOriginalRecognition(now=Date.now, onShop?: () => void) {
       else if (event.key === 'tft_roster') {
         // Identity changes indicate a different lobby; never reuse its holdings.
         const identities = (list: RosterEntry[]) => list.map(p => `${p.summoner}#${p.tag_line}`).sort().join('|');
-        if (!event.data.length || (roster && identities(roster) !== identities(event.data))) {players = null;board = null;bench = null;scoreboard=null;calibration=null;observed.clear();opponent='';view=empty();}
+        if (!event.data.length || (roster && identities(roster) !== identities(event.data))) {players = null;board = null;bench = null;scoreboard=null;calibration=null;observed.clear();opponent='';view=empty();fullOfferAt=undefined;}
         if(calibration && calibration.rosterKey!==scoreboardRosterKey(event.data)){calibration=null;scoreboard=null;}
         roster = event.data; revision++;
         // GEP sends deltas. After an assistant restart xp_level may stay silent
@@ -226,6 +235,7 @@ export function createOriginalRecognition(now=Date.now, onShop?: () => void) {
       } else if (event.key === 'tft_shop') {
         if (event.data.length > 5) return false;
         const shop = event.data.map(c => hero(c.name));
+        fullOfferAt = shop.length === 5 && shop.every(card => card?.known) ? now() : undefined;
         // NumberedShop pads missing slots with ''. Only an explicit Sold confirms a purchase.
         view = { ...view, shop, shopReady: shop.length === 5 && shop.every((c, i) => c?.known || event.data[i].name === 'Sold') };
         onShop?.();

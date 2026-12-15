@@ -55,7 +55,7 @@ export function createLiveHud(reconnect: () => void, reroll: ReturnType<typeof c
   let enabled = true;
   let activeBounds: Rectangle | null = null;
   let showGameLayer = false;
-  let showAugments = false;
+  let fullWidth = false;
 
   function place(window: BrowserWindow, bounds: Rectangle, visible: boolean) {
     if (window.isDestroyed()) return;
@@ -83,7 +83,7 @@ export function createLiveHud(reconnect: () => void, reroll: ReturnType<typeof c
     // see leaderboardStrip); a full-game transparent layer made Windows composite the
     // whole frame. Full height keeps the renderer's vh-based sizes unchanged.
     const strip = Math.min(bounds.width, Math.round(bounds.height * .36));
-    const battleBounds = showAugments ? bounds : { x: bounds.x + bounds.width - strip, y: bounds.y, width: strip, height: bounds.height };
+    const battleBounds = fullWidth ? bounds : { x: bounds.x + bounds.width - strip, y: bounds.y, width: strip, height: bounds.height };
     place(battle, battleBounds, showGameLayer);
   }
   function setExpanded(value: boolean) {
@@ -119,7 +119,10 @@ export function createLiveHud(reconnect: () => void, reroll: ReturnType<typeof c
       else console.warn(`TFTBot could not register ${accelerator}`);
     }
     register(trackerShortcut, () => { if (activeBounds && enabled) setExpanded(!expanded); });
-    register(rerollShortcut, () => { if (activeBounds && enabled) reroll.toggle(); });
+    register(rerollShortcut, () => {
+      onDiagnostic?.('reroll-shortcut', { shortcut: rerollShortcut, active: !!activeBounds, enabled });
+      if (activeBounds && enabled) reroll.toggle();
+    });
     rerollRegistered = shortcuts.includes(rerollShortcut);
     register('CommandOrControl+Shift+F8', () => {
       if (!activeBounds) return;
@@ -142,10 +145,10 @@ export function createLiveHud(reconnect: () => void, reroll: ReturnType<typeof c
         if (!window.isDestroyed()) window.webContents.send(channel, value);
       }
     },
-    sync(bounds: Rectangle | null, hasGameLayerContent: boolean, hasAugments = false) {
+    sync(bounds: Rectangle | null, hasGameLayerContent: boolean, needsFullWidth = false) {
       activeBounds = bounds && bounds.width >= 480 && bounds.height >= 320 ? bounds : null;
       showGameLayer = hasGameLayerContent;
-      showAugments = hasAugments;
+      fullWidth = needsFullWidth;
       layout();
     },
     resizeTracker(height: number) {

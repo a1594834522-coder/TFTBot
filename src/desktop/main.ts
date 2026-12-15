@@ -20,8 +20,9 @@ import {version as applicationVersion} from '../../package.json';
 import {createHash} from 'node:crypto';
 import {createLiveHud} from './live-hud';
 import {createLeaderboardService} from './leaderboard-service';
-import {createAutoReroll, type RerollState} from './auto-reroll';
+import {createAutoReroll, rerollShopSlots, type RerollState} from './auto-reroll';
 import {rerollShortcut, trackerShortcut} from './hud-hotkeys';
+import {windowsStartup, requestWindowsAdmin} from './windows-startup';
 
 const smoke = process.argv.includes('--smoke');
 const developmentMonitor=process.argv.includes('--dev-monitor');
@@ -52,7 +53,18 @@ let liveHud: ReturnType<typeof createLiveHud> | null = null;
 if (!smoke && !app.requestSingleInstanceLock()) app.quit();
 else {
   app.on('second-instance', () => { if (window?.isMinimized()) window.restore(); window?.show(); window?.focus(); });
-  app.whenReady().then(start).catch(async (error) => {
+  app.whenReady().then(async () => {
+    const integrity = app.getAppMetrics().find(metric => metric.pid === process.pid)?.integrityLevel;
+    const action = windowsStartup(process.platform, smoke, integrity, process.argv);
+    if (action === 'failed') throw new Error('TFTBot 未获得管理员权限，请重新启动并确认 Windows 授权。');
+    if (action === 'request') {
+      app.releaseSingleInstanceLock();
+      await requestWindowsAdmin(app.isPackaged ? null : __filename);
+      app.quit();
+      return;
+    }
+    await start(integrity);
+  }).catch(async (error) => {
     console.error(error);
     if (!smoke) dialog.showErrorBox('TFTBot 启动失败', String(error?.message ?? error));
     app.exit(1);
@@ -176,6 +188,26 @@ async function runLiveHudSmoke(hud: ReturnType<typeof createLiveHud>, forecast: 
     !compactBadge || compactBadge.top !== '25%' || compactBadge.gap < 23 || compactBadge.gap > 49 || compactBadge.alerts !== 2) {
     throw new Error('胜率浮窗缩到右侧后，胜率或三星预警位置有误');
   }
+  const offer = reader.snapshot().cards.shop;
+  const target = offer.find(card => card && shopCatalog.some(hero => hero.character_id === card.id));
+  if (!target) throw new Error('缺少商店高亮测试英雄');
+  const toggleTarget = () => readTracker(`window.tftDesktop.reroll('target', ${JSON.stringify(target.id)})`);
+  setSmokeOverlay(false, false);
+  await toggleTarget();
+  await wait();
+  const highlights = await readBattle(`Array.from(document.querySelectorAll('[data-shop-highlight]'), el => {
+    const rect = el.getBoundingClientRect();
+    if (rect.top < innerHeight * .8 || rect.width < 20 || rect.bottom > innerHeight ||
+      getComputedStyle(el).pointerEvents !== 'none' || getComputedStyle(el).borderTopWidth !== '3px') return -1;
+    return Number(el.dataset.shopHighlight) - 1;
+  })`);
+  const expected = offer.flatMap((card, i) => card?.id === target.id ? [i] : []);
+  if (hud.battle.getBounds().width !== gameBounds.width || JSON.stringify(highlights) !== JSON.stringify(expected)) {
+    throw new Error('无对手时商店目标未高亮或位置不正确');
+  }
+  await toggleTarget();
+  await wait();
+  if (await readBattle("document.querySelector('[data-shop-highlight]') !== null")) throw new Error('取消目标后高亮未消失');
   setSmokeOverlay(false, true);
   await wait();
   if (await readBattle("document.querySelectorAll('[data-player-winrate]').length") ||
@@ -190,15 +222,16 @@ async function runLiveHudSmoke(hud: ReturnType<typeof createLiveHud>, forecast: 
   console.log('LIVE_HUD_SMOKE_PASS');
 }
 
-async function start() {
+async function start(integrity?: string) {
   let selectedComp: ReturnType<typeof resolveSelectedComp> = null;
   const nativeSmoke = process.argv.includes('--native-smoke');
   let leaderboard:ReturnType<typeof createLeaderboardService>|null=null;
   let smokeOpponentRows = true, smokeAugments = true;
-  const monitorDirectory=path.resolve(process.env.TFTBOT_MONITOR_DIR||path.join(app.getPath('userData'),'live-monitor'));
+  const monitorDirectory=path.resolve(process.env.TFTBOT_MONITOR_DIR ||
+    path.join(app.isPackaged ? app.getPath('userData') : path.dirname(__dirname), 'live-monitor'));
   const monitor = !smoke ? createLiveMonitor(monitorDirectory,{detailed:developmentMonitor}) : null;
   reportFatal = (kind, error) => { try { monitor?.note('main-error', { kind, message: String((error as Error)?.stack ?? error).slice(0, 4000) }); } catch { /* logging must not throw */ } };
-  monitor?.note('app-runtime',{development:developmentMonitor,version:applicationVersion,pid:process.pid,executable:app.getPath('exe'),appPath:app.getAppPath(),userData:app.getPath('userData'),
+  monitor?.note('app-runtime',{development:developmentMonitor,version:applicationVersion,pid:process.pid,integrity,executable:app.getPath('exe'),appPath:app.getAppPath(),userData:app.getPath('userData'),
     mainSha256:createHash('sha256').update(await fs.readFile(__filename)).digest('hex'),versions:{electron:process.versions.electron,node:process.versions.node,chrome:process.versions.chrome}});
   const battles=createBattleService(value=>{for(const target of [window,overlayWindow,augmentWindow])if(target&&!target.isDestroyed())target.webContents.send('desktop:battle:update',value);liveHud?.send('desktop:battle:update',value);syncAugmentLayer(reader.snapshot());monitor?.note('battle-forecast',value);},developmentMonitor?event=>monitor?.note('decision-diagnostic',event):undefined);
   if(!smoke)battles.warm();
@@ -234,12 +267,16 @@ async function start() {
   }
   const reroll = createAutoReroll(nativeReader.snapshot,
     () => !smoke && !!liveHud?.active() && !!leaderboard?.foreground(),
-    () => leaderboard?.pressD() ?? Promise.resolve('failed'),
+    async () => {
+      const result = await leaderboard?.pressD() ?? 'failed';
+      if (result !== 'busy') monitor?.note('reroll-input', { result });
+      return result;
+    },
     value => {
       if (liveHud && !liveHud.tracker.isDestroyed()) liveHud.tracker.webContents.send('desktop:reroll:update', rerollView(value));
       monitor?.note('auto-reroll', { ...value });
     });
-  let lastLayout = '';
+  let lastLayout = '', lastShopSlots = '';
   app.once('before-quit',()=>clientBoard?.dispose());
   function gameStatus(status: ReturnType<typeof reader.snapshot>) {
     if (leaderboard) status.opponentVision = leaderboard.state();
@@ -251,14 +288,22 @@ async function start() {
     }
     return status;
   }
+  function shopSlots(status: ReaderStatus) {
+    const { targets } = reroll.snapshot();
+    if (targets.length && !status.cards.augments.some(Boolean)) {
+      const native = status.transport === 'original-native' ? status : nativeReader.snapshot();
+      return rerollShopSlots(native, targets);
+    }
+    return [];
+  }
   function runtimeStatus(){return gameStatus(reader.snapshot());}
   function updateBattles(status:ReturnType<typeof reader.snapshot>){battles.update(gameStatus(status));}
   function publishReader(status: ReturnType<typeof reader.snapshot>) {
     updateBattles(status);
     for (const target of [window, overlayWindow, augmentWindow]) if (target && !target.isDestroyed()) target.webContents.send('desktop:reader:update', status);
+    syncAugmentLayer(status, true);
     liveHud?.send('desktop:reader:update', status);
     liveHud?.status(status.phase==='receiving'?`${trackerShortcut} 记牌器 · Ctrl+Shift+F8 显隐`:status.message);
-    syncAugmentLayer(status);
   }
   const battleFreshnessTimer=setInterval(()=>{const status=runtimeStatus();updateBattles(status);syncAugmentLayer(status);},1000);
   let capturedLiveView = false;
@@ -301,7 +346,11 @@ async function start() {
   ipcMain.handle('desktop:battle:snapshot',event=>{trusted(event);return battles.snapshot();});
   ipcMain.handle('desktop:reader:start', async event => { trusted(event); return reader.start(); });
   ipcMain.handle('desktop:reader:stop', event => { trusted(event); reader.stop(); });
-  ipcMain.handle('desktop:reader:snapshot', event => { trusted(event); return runtimeStatus(); });
+  ipcMain.handle('desktop:reader:snapshot', event => {
+    trusted(event);
+    const status = runtimeStatus();
+    return { ...status, rerollSlots: shopSlots(status) };
+  });
   const rendererRoot = path.join(__dirname, 'renderer');
   protocol.handle('tftbot', (request) => {
     const url = new URL(request.url);
@@ -340,7 +389,10 @@ async function start() {
         (action === 'target' ? typeof id !== 'string' || id.length > 128 : id !== undefined)) {
         throw new Error('无效的自动 D 操作');
       }
-      if (action !== 'snapshot') reroll.edit(action, id);
+      if (action !== 'snapshot') {
+        reroll.edit(action, id);
+        syncAugmentLayer(reader.snapshot());
+      }
       return rerollView(reroll.snapshot());
     });
     ipcMain.handle('desktop:live-tracker', (event, action) => {
@@ -359,7 +411,8 @@ async function start() {
     liveHud = createLiveHud(() => { reader.stop(); void reader.start(); }, reroll, smoke, headlessSmoke,
       expanded => monitor?.note('live-tracker-expanded', { expanded }), (event, data) => monitor?.note(event, data));
     await liveHud.ready;
-    monitor?.note('live-hud-ready',{tracker:'live-tracker',battle:'live-battle',trackerShortcut,desktopWindow:false});
+    monitor?.note('live-hud-ready',{tracker:'live-tracker',battle:'live-battle',trackerShortcut,
+      rerollShortcut,rerollRegistered:liveHud.rerollRegistered,desktopWindow:false});
     if (!liveHudSmoke) leaderboard = createLeaderboardService(reader.snapshot, () => publishReader(reader.snapshot()),
       detail => monitor?.note('leaderboard', { detail }));
     if (!smoke && !clientStatsOnly) {
@@ -429,7 +482,7 @@ async function start() {
     globalShortcut.register('CommandOrControl+Shift+F8', () => lockOverlay(!locked));
   }
   app.once('will-quit', () => globalShortcut.unregisterAll());
-  function syncAugmentLayer(status: ReturnType<typeof reader.snapshot>) {
+  function syncAugmentLayer(status: ReturnType<typeof reader.snapshot>, publishing = false) {
     if (liveHud) {
       const local = status.tracker?.snapshot?.players.find(p => p.isLocal);
       const gameActive = liveHudSmoke ? status.phase === 'receiving' && !!local && local.health > 0
@@ -439,8 +492,16 @@ async function start() {
         : status.gameBounds ? screen.screenToDipRect(null, status.gameBounds) : null;
       const rows=gameStatus(status).opponentVision?.rows.length??0;
       const hasAugments = status.phase === 'receiving' && status.cards.augments.some(Boolean);
-      liveHud.sync(bounds, rows > 0 || hasAugments, hasAugments);
       reroll.sync(status);
+      status.rerollSlots = shopSlots(status);
+      const slots = status.rerollSlots.join(',');
+      const fullWidth = hasAugments || !!slots;
+      liveHud.sync(bounds, rows > 0 || fullWidth, fullWidth);
+      // Target edits and stale offers can change the highlights without a new frame.
+      if (!publishing && slots !== lastShopSlots && !liveHud.battle.isDestroyed()) {
+        liveHud.battle.webContents.send('desktop:reader:update', status);
+      }
+      lastShopSlots = slots;
       if(developmentMonitor){
         const layout=JSON.stringify([!!bounds,rows,hasAugments,liveHud.battle.isVisible()]);
         if(layout!==lastLayout){lastLayout=layout;monitor?.note('hud-layout',{gameVisible:!!bounds,rows,hasAugments,battleVisible:liveHud.battle.isVisible()});}

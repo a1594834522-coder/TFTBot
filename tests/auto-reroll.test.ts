@@ -1,5 +1,5 @@
 import { afterEach, expect, it, vi } from 'vitest';
-import { createAutoReroll, type RerollResult } from '../src/desktop/auto-reroll';
+import { createAutoReroll, rerollShopSlots, type RerollResult } from '../src/desktop/auto-reroll';
 import { shopCatalog, mechanics } from '../src/game/shop-mechanics';
 import { createOriginalRecognition } from '../src/recognition/original-events';
 import type { ReaderStatus } from '../src/recognition/status';
@@ -30,6 +30,104 @@ function setup() {
   const target = (id: string) => controller.edit('target', id);
   return { ...controller, target, read, status, press, frame, shop, blur: () => { foreground = false; } };
 }
+
+it('发条鸟 1-3 商店提前 69ms 到达，单人备战静置后仍能 D，命中后等待手买', async () => {
+  const r = setup();
+  r.frame('tft_roster', [{ summoner: '我', is_locale: true, health: 3 }]);
+  r.frame('tft_shop_visible', true);
+  r.frame('tft_round', { stage: '1-2', round_type: 'DA_Tockers19_Round02' });
+  r.shop('DA_Taric19', 'DA_Kayn19', 'DA_Sett19', 'DA_Taric19', 'DA_Yunara19');
+  await advance(69);
+  r.frame('tft_round', { stage: '1-3', round_type: 'DA_Tockers19_Round03' });
+  r.frame('tft_gold', 15);
+  expect(r.read().cards.shopReady).toBe(true);
+  r.target('DA_Ziggs19');
+  await advance(60000);
+  r.status.gameBounds = { x: 0, y: 0, width: 2560, height: 1440 };
+  r.status.nativeWindowAt = Date.now();
+  expect(rerollShopSlots(r.read(), ['DA_Taric19'])).toEqual([0, 3]);
+  r.toggle();
+  await advance(150);
+  expect(r.press).toHaveBeenCalledOnce();
+  r.shop(c, 'DA_Ziggs19', e, f, 'DA_Ziggs19');
+  await advance(1000);
+  expect(r.snapshot().phase).toBe('buying');
+  expect(r.press).toHaveBeenCalledOnce();
+});
+
+it.each(['普通对局', '过期商店', '有已售槽', '缺槽'])('%s不继承上一回合的商店', async reason => {
+  const r = setup();
+  if (reason === '有已售槽') r.shop(c, d, e, f, 'Sold');
+  if (reason === '缺槽') r.shop(c, d, e, f);
+  await advance(reason === '过期商店' ? 251 : 69);
+  r.frame('tft_round', reason === '普通对局' ? '3-3' : { stage: '3-3', round_type: 'DA_Tockers19_Round13' });
+  expect(r.read().cards.shop).toEqual([]);
+  expect(r.read().cards.shopReady).toBe(false);
+  r.target(a); r.toggle();
+  expect(r.snapshot().message).toBe('等商店更新后再按快捷键');
+  r.shop(c, d, e, f, g);
+  await advance(500);
+  expect(r.press).not.toHaveBeenCalled();
+});
+
+it.each(['普通对局', '心跳过期', '没有窗口', '未确认商店可见', '断开'])('%s时不能用过期的数据刷新', async reason => {
+  const r = setup();
+  if (reason !== '普通对局') r.frame('tft_round', { stage: '3-2', round_type: 'DA_Tockers19_Round12' });
+  if (reason !== '未确认商店可见') r.frame('tft_shop_visible', true);
+  await advance(16000);
+  if (reason !== '没有窗口') r.status.gameBounds = { x: 0, y: 0, width: 2560, height: 1440 };
+  if (reason === '断开') r.status.phase = 'waiting';
+  r.status.nativeWindowAt = Date.now() - (reason === '心跳过期' ? 1501 : 0);
+  r.target(a); r.toggle();
+  await advance(500);
+  expect(r.snapshot().message).toBe('原生采集未就绪');
+  expect(r.press).not.toHaveBeenCalled();
+  expect(rerollShopSlots(r.read(), [c])).toEqual([]);
+});
+
+it.each(['单人', '多人', '已隐藏', '记分板过期', '普通回合', '无心跳'])('中途重启漏收回合和商店可见通知：%s', async reason => {
+  const r = setup();
+  r.shop(c, d, 'Sold', c, g);
+  await advance(45000);
+  const now = Date.now(), status: ReaderStatus = r.read();
+  if (reason !== '普通回合') {
+    delete status.cards.round;
+    delete status.cards.tockers;
+  }
+  if (reason === '已隐藏') status.cards.shopVisible = false;
+  status.cards.scoreboardPlayers = [{ index: 0, champions: [] }];
+  if (reason === '多人') status.cards.scoreboardPlayers.push({ index: 1, champions: [] });
+  status.scoreboard = { phase: 'receiving', frames: 10, lastFrameAt: now - (reason === '记分板过期' ? 6000 : 1000), message: '' };
+  status.gameBounds = { x: 0, y: 0, width: 2560, height: 1440 };
+  if (reason !== '无心跳') status.nativeWindowAt = now;
+  expect(rerollShopSlots(status, [c])).toEqual(reason === '单人' ? [0, 3] : []);
+  const controller = createAutoReroll(() => status, () => true, r.press, vi.fn());
+  controller.edit('target', a);
+  controller.toggle();
+  await advance(500);
+  expect(r.press).toHaveBeenCalledTimes(reason === '单人' ? 1 : 0);
+  controller.stop();
+});
+
+it('手动刷牌也高亮多个目标和同名卡，售出、取消、隐藏商店或选海克斯时撤下', () => {
+  const r = setup();
+  const slots = () => rerollShopSlots(r.read(), r.snapshot().targets);
+  r.shop(a, c, b, a, d);
+  expect(slots()).toEqual([]);
+  r.target(a); r.target(b);
+  expect(slots()).toEqual([0, 2, 3]);
+  r.shop('Sold', c, b, a, d);
+  expect(slots()).toEqual([2, 3]);
+  r.target(a);
+  expect(slots()).toEqual([2]);
+  r.frame('tft_shop_visible', false);
+  expect(slots()).toEqual([]);
+  r.frame('tft_shop_visible', true);
+  expect(slots()).toEqual([2]);
+  r.frame('tft_augments', { augment_1: { name: 'test' } });
+  expect(slots()).toEqual([]);
+  expect(r.press).not.toHaveBeenCalled();
+});
 
 it('不选目标不按键，拒绝非商店 ID，选中和清空都不自动启动', async () => {
   const r = setup();

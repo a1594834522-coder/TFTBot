@@ -15,3 +15,18 @@ it('商店高亮沿用原版 16:9 与 4:3 比例',()=>{
   expect(shopOverlayLayout(1920,1080)).toMatchObject({left:'28.9%',width:'52%'});
   expect(shopOverlayLayout(1600,1200)).toMatchObject({left:'16.8%',width:'69%'});
 });
+
+it.each([1, .75, .5])('发条鸟商店五个高亮框按实测卡位缩放 %s', scale => {
+  const width = 2560 * scale, height = 1440 * scale;
+  const layout = shopOverlayLayout(width, height, true);
+  const left = parseFloat(layout.left) * width / 100;
+  const span = parseFloat(layout.width) * width / 100;
+  const gap = parseFloat(layout.columnGap!) * span / 100;
+  const card = (span - 4 * gap) / 5;
+  expect(card).toBeCloseTo(260 * scale);
+  [592, 861, 1130, 1399, 1668].forEach((x, i) => {
+    expect(left + i * (card + gap)).toBeCloseTo(x * scale);
+  });
+  expect(parseFloat(layout.bottom) * height / 100).toBeCloseTo(5 * scale);
+  expect(parseFloat(layout.height) * height / 100).toBeCloseTo(200 * scale);
+});

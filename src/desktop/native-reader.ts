@@ -21,6 +21,7 @@ export function createNativeReader(onChange: (status: ReaderStatus) => void, opt
   let scoreboardExpiry:ReturnType<typeof setTimeout>|null=null;
   let scoreboard:NonNullable<ReaderStatus['scoreboard']>={phase:'stopped',message:'全场记牌尚未启动',frames:0,lastFrameAt:null};
   let gameBounds: ReaderStatus['gameBounds'] = null;
+  let nativeWindowAt: number | undefined;
   let phase: ReaderStatus['phase'] = 'stopped';
   let message = '未连接原版采集';
   let closing: Promise<void> = Promise.resolve();
@@ -40,7 +41,9 @@ export function createNativeReader(onChange: (status: ReaderStatus) => void, opt
     : detail;
   const snapshot = (): ReaderStatus => {
     if(scoreboard.phase==='receiving' && scoreboard.lastFrameAt!==null && Date.now()-scoreboard.lastFrameAt>SCOREBOARD_TTL_MS)scoreboard={...scoreboard,phase:'waiting',message:'全场快照已过期，等待更新'};
-    return ({ phase, message, transport: 'original-native', testMode: !!options.testMode, frames, lastFrameAt, cards: reducer.view(), scoreboard:{...scoreboard}, tracker: reducer.tracker(), gameBounds:gameBounds && {...gameBounds} });
+    return { phase, message, transport: 'original-native', testMode: !!options.testMode, frames, lastFrameAt,
+      cards: reducer.view(), scoreboard: { ...scoreboard }, tracker: reducer.tracker(),
+      gameBounds: gameBounds && { ...gameBounds }, nativeWindowAt: gameBounds ? nativeWindowAt : undefined };
   };
   /** Lifecycle changes go out immediately; data updates go through `publishSoon`. */
   const publish = () => {
@@ -199,6 +202,7 @@ export function createNativeReader(onChange: (status: ReaderStatus) => void, opt
           else if (event?.type === 'provider-log') { const message=String(event.message);console.log('[native-overlay]',message);options.onNativeLog?.(message); }
           else if (event?.type === 'window-bounds') {
             const b = event.bounds, next = b && ['x','y','width','height'].every(k => Number.isFinite(b[k])) && b.width > 0 && b.height > 0 ? {x:b.x,y:b.y,width:b.width,height:b.height} : null;
+            nativeWindowAt = next ? heard : undefined;
             if (JSON.stringify(next) !== JSON.stringify(gameBounds)) { gameBounds = next; publishSoon(); }
           }
           else if (event?.type === 'frame' && event.payload instanceof Uint8Array) {

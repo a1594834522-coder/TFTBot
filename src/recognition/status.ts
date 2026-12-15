@@ -13,5 +13,7 @@ export interface ReaderStatus {
   tracker?: { revision: number; snapshot: import('../game/roster').RosterSnapshot | null };
   clientBattle?: { at: number; boards: Record<string, import('../core/events').ChampionPlacement[]> };
   gameBounds?: { x: number; y: number; width: number; height: number } | null;
+  nativeWindowAt?: number;
+  rerollSlots?: number[];
   opponentVision?:{round:string|null;at:number;rows:Array<{id:string;x?:number;y:number}>;candidates:string[];message:string};
 }

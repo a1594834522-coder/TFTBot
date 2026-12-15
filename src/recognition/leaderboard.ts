@@ -59,7 +59,7 @@ const healthArc = arc(-80, 17);
 const rightRim = arc(-70, 15);
 const upperLeftRim = arc(185, 9);
 
-function portraitRows(frame: LeaderboardFrame) {
+export function portraitRows(frame: LeaderboardFrame) {
   const { height, strip, pixels } = frame;
   const center = portraitCenter(frame), scale = height / 1440;
   const candidates: Array<{ y: number; score: number }> = [];
@@ -133,8 +133,7 @@ function portraitRows(frame: LeaderboardFrame) {
 }
 
 /** Tile just the visible name strips so the OCR engine does not consume game art. */
-export function leaderboardTextFrame(frame: LeaderboardFrame) {
-  const centers = portraitRows(frame);
+export function leaderboardTextFrame(frame: LeaderboardFrame, centers = portraitRows(frame)) {
   if (!centers.length) return null;
   const rowHeight = Math.round(frame.height * .041);
   const gap = Math.max(8, Math.round(rowHeight / 3));
@@ -187,11 +186,16 @@ export class LeaderboardIdentity {
   private remainingEvidence: { id: string; sample: number[] } | null = null;
   private lobby = '';
 
-  track(frame:LeaderboardFrame,players:LeaderboardPlayer[],lobby:string):LeaderboardRow[] {
+  canTrack(players: LeaderboardPlayer[], lobby: string) {
+    return lobby === this.lobby && players.some(player => this.portraits.has(player.id));
+  }
+
+  track(frame:LeaderboardFrame,players:LeaderboardPlayer[],lobby:string,centers?: number[]):LeaderboardRow[] {
     if(lobby!==this.lobby)return [];
     const faces=[...this.portraits].filter(([id])=>players.some(p=>p.id===id));
+    if(!faces.length)return [];
     const matches=new Map<string,number[]>();
-    for(const y of portraitRows(frame)){
+    for(const y of centers ?? portraitRows(frame)){
       const sample=signature(frame,y);
       if(!sample)continue;
       const scores=faces.map(([id,face])=>({id,score:distance(sample,face)})).sort((a,b)=>a.score-b.score);
@@ -205,7 +209,8 @@ export class LeaderboardIdentity {
     }));
   }
 
-  read(words: LeaderboardWord[], frame: LeaderboardFrame, players: LeaderboardPlayer[], lobby: string): LeaderboardRow[] {
+  read(words: LeaderboardWord[], frame: LeaderboardFrame, players: LeaderboardPlayer[], lobby: string,
+    portraits = portraitRows(frame)): LeaderboardRow[] {
     if (lobby !== this.lobby) {
       this.lobby = lobby;
       this.portraits.clear();
@@ -213,7 +218,6 @@ export class LeaderboardIdentity {
       this.remainingEvidence = null;
     }
     const candidates = new Map<string, number[]>();
-    const portraits = portraitRows(frame);
     if (!portraits.length) {
       this.healthEvidence.clear();
       this.remainingEvidence = null;

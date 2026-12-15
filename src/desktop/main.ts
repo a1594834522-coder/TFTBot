@@ -9,6 +9,7 @@ import { createMetatftClient } from '../core/metatft';
 import { bundledAugmentTiers, parseAugmentTiers, type AugmentTierSnapshot } from '../game/metatft-augments';
 import { requireCurrentSeason } from '../game/current-season';
 import { createNativeReader } from './native-reader';
+import type { ReaderStatus } from '../recognition/status';
 import { createClientBoardReader } from './client-board';
 import { createLiveMonitor } from './live-monitor';
 import { resolveSelectedComp, highlightedCompUnits } from '../game/selected-comp';
@@ -19,7 +20,8 @@ import {version as applicationVersion} from '../../package.json';
 import {createHash} from 'node:crypto';
 import {createLiveHud} from './live-hud';
 import {createLeaderboardService} from './leaderboard-service';
-import {trackerShortcut} from './hud-hotkeys';
+import {createAutoReroll, type RerollState} from './auto-reroll';
+import {rerollShortcut, trackerShortcut} from './hud-hotkeys';
 
 const smoke = process.argv.includes('--smoke');
 const developmentMonitor=process.argv.includes('--dev-monitor');
@@ -113,10 +115,20 @@ async function runLiveHudSmoke(hud: ReturnType<typeof createLiveHud>, forecast: 
   await readTracker("document.querySelector('[data-tracker-unit]').click()");
   const { unit, height, detail } = await waitForTier(7, true);
   if (height <= sevenCost.height || !detail.includes('已拿') || !detail.includes('自有')) throw new Error('目标持牌详情未展开');
+  await readTracker("document.querySelector('[data-roll-target]').click()");
+  await wait();
+  const selected = await readTracker("window.tftDesktop.reroll('snapshot')");
+  if (selected.phase !== 'idle' || selected.targets.length !== 1 || selected.targets[0] !== unit ||
+    !await readTracker("document.querySelector('[data-tracker-unit] .roll-mark') && document.querySelector('[data-roll-target]').getAttribute('aria-pressed') === 'true'")) {
+    throw new Error('自动 D 目标未正确选中');
+  }
   if (smokeDir) {
     const expandedCapture = await hud.tracker.webContents.capturePage(undefined, { stayHidden:true, stayAwake:true });
     await fs.writeFile(path.join(smokeDir, 'live-tracker-expanded.png'), expandedCapture.toPNG());
   }
+  await readTracker("document.querySelector('[data-tracker-unit]').dispatchEvent(new MouseEvent('contextmenu', { bubbles: true }))");
+  await wait();
+  if ((await readTracker("window.tftDesktop.reroll('snapshot')")).targets.length) throw new Error('自动 D 目标未取消');
   await readTracker("document.querySelector('[data-live-tracker-detail] button').click()");
   hud.collapse();
   await wait();
@@ -190,19 +202,43 @@ async function start() {
     mainSha256:createHash('sha256').update(await fs.readFile(__filename)).digest('hex'),versions:{electron:process.versions.electron,node:process.versions.node,chrome:process.versions.chrome}});
   const battles=createBattleService(value=>{for(const target of [window,overlayWindow,augmentWindow])if(target&&!target.isDestroyed())target.webContents.send('desktop:battle:update',value);liveHud?.send('desktop:battle:update',value);syncAugmentLayer(reader.snapshot());monitor?.note('battle-forecast',value);},developmentMonitor?event=>monitor?.note('decision-diagnostic',event):undefined);
   if(!smoke)battles.warm();
-  function notifyReader(){const status=reader.snapshot();publishReader(status);monitor?.status(status);}
+  function notifyReader(native?: ReaderStatus) {
+    // Native pushes already contain an isolated snapshot. Only client-only
+    // changes need to fetch another one from the reducer.
+    const status = reader.snapshot(native);
+    publishReader(status);
+    monitor?.status(status);
+  }
   const clientBoard=!smoke && process.env.LOCALAPPDATA ? createClientBoardReader(path.join(process.env.LOCALAPPDATA,'TFT','Saved','Logs'),notifyReader) : null;
-  const nativeReader = createNativeReader(notifyReader, { onNativeLog: message=>monitor?.note('native-overlay',message), onPacket: (payload, accepted) => monitor?.packet(payload,accepted), cacheRoot: path.join(path.dirname(app.getPath('exe')), 'resources', 'tftbot-native'), ...(nativeSmoke ? { testMode: true, channel: process.env.TFTBOT_TEST_CHANNEL } : {}) });
+  const nativeReader = createNativeReader(notifyReader, {
+    onShop: () => reroll.onShop(),
+    onNativeLog: message => monitor?.note('native-overlay', message),
+    onPacket: (payload, accepted) => monitor?.packet(payload, accepted),
+    cacheRoot: path.join(path.dirname(app.getPath('exe')), 'resources', 'tftbot-native'),
+    ...(nativeSmoke ? { testMode: true, channel: process.env.TFTBOT_TEST_CHANNEL } : {}),
+  });
   let statsEnabled=false;
   const reader={...nativeReader,
     async start(){if(!clientStatsOnly)return nativeReader.start();statsEnabled=true;return reader.snapshot();},
     stop(){statsEnabled=false;nativeReader.stop();},
-    snapshot(){
-      const status=nativeReader.snapshot();
+    snapshot(status = nativeReader.snapshot()){
       status.gameBounds??=leaderboard?.bounds()??null;
       if(clientStatsOnly && statsEnabled){status.phase='waiting';status.message='等待客户端棋盘快照';}
       return clientBoard?.apply(status)??status;
     }};
+  // The client board fallback has no shop. Always check the latest native offer
+  // directly, including packets not yet published in the throttled HUD feed.
+  function rerollView(state: RerollState) {
+    if (!smoke && !liveHud?.rerollRegistered) return { ...state, message: `${rerollShortcut} 已被占用` };
+    return state;
+  }
+  const reroll = createAutoReroll(nativeReader.snapshot,
+    () => !smoke && !!liveHud?.active() && !!leaderboard?.foreground(),
+    () => leaderboard?.pressD() ?? Promise.resolve('failed'),
+    value => {
+      if (liveHud && !liveHud.tracker.isDestroyed()) liveHud.tracker.webContents.send('desktop:reroll:update', rerollView(value));
+      monitor?.note('auto-reroll', { ...value });
+    });
   let lastLayout = '';
   app.once('before-quit',()=>clientBoard?.dispose());
   function gameStatus(status: ReturnType<typeof reader.snapshot>) {
@@ -297,6 +333,16 @@ async function start() {
     await fs.rename(augmentFile + '.tmp', augmentFile);
   }
   if (liveMode) {
+    ipcMain.handle('desktop:reroll', (event, action, id) => {
+      trusted(event);
+      if (!liveHud || event.sender !== liveHud.tracker.webContents ||
+        !['snapshot', 'target', 'clear', 'stop'].includes(action) ||
+        (action === 'target' ? typeof id !== 'string' || id.length > 128 : id !== undefined)) {
+        throw new Error('无效的自动 D 操作');
+      }
+      if (action !== 'snapshot') reroll.edit(action, id);
+      return rerollView(reroll.snapshot());
+    });
     ipcMain.handle('desktop:live-tracker', (event, action) => {
       trusted(event);
       if (action === 'snapshot') return liveHud!.expanded();
@@ -310,7 +356,7 @@ async function start() {
       }
       liveHud.resizeTracker(height);
     });
-    liveHud = createLiveHud(() => { reader.stop(); void reader.start(); }, smoke, headlessSmoke,
+    liveHud = createLiveHud(() => { reader.stop(); void reader.start(); }, reroll, smoke, headlessSmoke,
       expanded => monitor?.note('live-tracker-expanded', { expanded }), (event, data) => monitor?.note(event, data));
     await liveHud.ready;
     monitor?.note('live-hud-ready',{tracker:'live-tracker',battle:'live-battle',trackerShortcut,desktopWindow:false});
@@ -394,6 +440,7 @@ async function start() {
       const rows=gameStatus(status).opponentVision?.rows.length??0;
       const hasAugments = status.phase === 'receiving' && status.cards.augments.some(Boolean);
       liveHud.sync(bounds, rows > 0 || hasAugments, hasAugments);
+      reroll.sync(status);
       if(developmentMonitor){
         const layout=JSON.stringify([!!bounds,rows,hasAugments,liveHud.battle.isVisible()]);
         if(layout!==lastLayout){lastLayout=layout;monitor?.note('hud-layout',{gameVisible:!!bounds,rows,hasAugments,battleVisible:liveHud.battle.isVisible()});}

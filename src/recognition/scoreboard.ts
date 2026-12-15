@@ -27,8 +27,10 @@ export function parseScoreboard(value:unknown):Array<{index:number;champions:Cha
   return parsed.success?parsed.data.players.map(p=>({index:p.index,champions:toUnits(p.champions)})):null;
 }
 /** Scoreboard indices are display rows, which follow the order in tft_roster. */
-export function mapScoreboard(value:unknown,roster:RosterEntry[]|null,own:ChampionPlacement[]|null,calibration?:ScoreboardCalibration|null):{players:PlayerInfo[];calibration:ScoreboardCalibration;error?:undefined}|{players:null;error:string} {
-  const list=parseScoreboard(value);
+export function mapScoreboard(value:unknown,roster:RosterEntry[]|null,own:ChampionPlacement[]|null,calibration?:ScoreboardCalibration|null) {
+  return mapParsedScoreboard(parseScoreboard(value),roster,own,calibration);
+}
+export function mapParsedScoreboard(list:ReturnType<typeof parseScoreboard>,roster:RosterEntry[]|null,own:ChampionPlacement[]|null,calibration?:ScoreboardCalibration|null):{players:PlayerInfo[];calibration:ScoreboardCalibration;error?:undefined}|{players:null;error:string} {
   if(!list)return {players:null,error:'全场快照格式无效'};
   if(!roster?.length)return {players:null,error:'等待玩家列表和本方棋盘、备战席核对'};
   const indices=roster.map(p=>p.index);

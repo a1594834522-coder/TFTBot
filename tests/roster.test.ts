@@ -16,6 +16,13 @@ describe('copiesFromLevel（星级→副本数折算）', () => {
 });
 
 describe('aggregateChampions', () => {
+  it('重复聚合同一批同名棋子不会把第二张的装备写回第一张', () => {
+    const units = [{ name: 'A', level: 1, items: ['a'] }, { name: 'A', level: 1, items: ['b'] }];
+    expect(aggregateChampions(units)[0].items).toEqual(['a', 'b']);
+    expect(aggregateChampions(units)[0].items).toEqual(['a', 'b']);
+    expect(units[0].items).toEqual(['a']);
+  });
+
   it('同名合并副本、保留装备与星级', () => {
     const out = aggregateChampions([
       { name: 'TFT17_Teemo', level: 1, item_1: 'a' },

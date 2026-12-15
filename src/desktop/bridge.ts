@@ -1,5 +1,6 @@
 import type { AugmentTierSnapshot } from '../game/metatft-augments';
 import type { ReaderStatus } from '../recognition/status';
+import type { RerollState } from './auto-reroll';
 import type { SelectedComp } from '../game/selected-comp';
 import type {BattleForecast} from '../game/battle-forecast';
 export interface DesktopBridge {
@@ -20,6 +21,8 @@ export interface DesktopBridge {
   liveTracker(action: 'snapshot' | 'collapse'): Promise<boolean>;
   resizeLiveTracker(height: number): Promise<void>;
   onLiveTracker(handler: (expanded: boolean) => void): () => void;
+  reroll(action: 'snapshot' | 'target' | 'clear' | 'stop', id?: string): Promise<RerollState>;
+  onReroll(handler: (value: RerollState) => void): () => void;
   overlay(action: 'show' | 'hide' | 'lock' | 'unlock' | 'collapse' | 'expand' | 'snapshot'): Promise<{ visible: boolean; locked: boolean; collapsed: boolean }>;
   onOverlay(handler: (state: { visible: boolean; locked: boolean; collapsed: boolean }) => void): () => void;
   selectedComp(): Promise<SelectedComp | null>;

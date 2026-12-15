@@ -28,7 +28,8 @@ await fs.writeFile(path.join(output,'使用说明.txt'),[
   '原生采集仍需本机 E:\\amumu 组件。全场持牌需要建立索引，采集状态可在托盘图标查看。',
   '对手头像旁的百分比是对该玩家的单场预测。≈ 表示局面数据有缺项，— 表示当前无法估计。头像识别使用本机 Windows OCR。',
   '本地轮转日志保存在用户数据目录的 live-monitor 文件夹。',
-  '工程测试通过，真实排位收益待校准。当前不执行自动买牌、刷新、摆位或其它游戏输入。',
+  '自动 D 牌：在记牌器右键选目标，Ctrl+Alt+R 启停。请使用默认刷新键 D 并关闭聊天输入框。命中即暂停，手动买完所有目标后继续。不会自动买牌。',
+  '会持续花费金币，不保留余额。低于 2 金、切出游戏、隐藏浮窗、换回合、更改目标或商店无法确认时停止，需重新按快捷键启动。',
 ].join('\r\n')+'\r\n','utf8');
 await fs.writeFile('dist/desktop-package.json',JSON.stringify({output,executable:path.join(output,'TFTBot.exe'),version:pkg.version},null,2));
 console.log('[desktop staged] '+path.join(output,'TFTBot.exe'));

@@ -10,7 +10,7 @@ vi.mock('../src/game/battle-forecast',async original=>({...await original<typeof
   battleRequest:(status:ReaderStatus)=>status.cards.round?{round:status.cards.round,local:{units:[],augments:[]},localGaps:status.cards.shopReady?['shop']:[],targets:[],weightSource:'uniform'}:null}));
 import {createBattleService} from '../src/desktop/battle-service';
 import {emptyBattleForecast} from '../src/game/battle-forecast';
-const status=(round:string|null,extra:Partial<ReaderStatus['cards']>={}):ReaderStatus=>({phase:'receiving',message:'',transport:'original-native',testMode:false,frames:1,lastFrameAt:0,cards:{shop:[],augments:[],pickedAugment:null,shopReady:false,augmentsReady:false,round,...extra}});
+const status=(round:string|null,extra:Partial<ReaderStatus['cards']>={}):ReaderStatus=>({phase:'receiving',message:'',transport:'original-native',testMode:false,frames:1,lastFrameAt:Date.now(),cards:{shop:[],augments:[],pickedAugment:null,shopReady:false,augmentsReady:false,round,...extra}});
 const work=(child:any)=>child.postMessage.mock.calls.findLast((args:any[])=>args[0]?.type==='evaluate')[0];
 beforeEach(()=>{vi.useFakeTimers();state.children=[];});
 afterEach(()=>{vi.clearAllTimers();vi.useRealTimers();});
